@@ -1,8 +1,7 @@
-
 // ==UserScript==
 // @name         Triplenext: автозаполнение размеров
 // @namespace    http://tampermonkey.net/
-// @version      3.85
+// @version      3.85.1
 // @description  Автозаполнение размеров, передача между вкладками, перестановка и деление на 10
 // @match        *://*/*
 // @grant        GM_setValue
@@ -485,15 +484,19 @@ function captureInputSelection(event) {
     if (!el || typeof el.selectionStart !== 'number') return;
     if (el.selectionStart === el.selectionEnd) return;
 
-    const text = el.value.substring(
+    const selected = el.value.substring(
         el.selectionStart,
         el.selectionEnd
     ).trim();
 
-    if (!extractNumbers(text)) return;
+    if (!extractNumbers(selected)) return;
 
-    lastAdminSelection = text;
-    log('Запомнено выделение в поле:', text);
+    // Защита: выделение всего содержимого поля — это клик по полю,
+    // а не внешнее выделение. Не запоминаем.
+    if (selected === el.value.trim()) return;
+
+    lastAdminSelection = selected;
+    log('Запомнено выделение в поле:', selected);
 }
 
 // ============================================================
@@ -511,6 +514,13 @@ function handleComboClick(event) {
     ) return;
 
     if (!lastAdminSelection) return;
+
+    // Защита: если сохранённое "выделение" — это значение самого поля
+    // (например, после swap), не вставляем его обратно.
+    if (lastAdminSelection.trim() === input.value.trim()) {
+        lastAdminSelection = '';
+        return;
+    }
 
     const success = fillFromText(
         lastAdminSelection,
@@ -615,11 +625,7 @@ function fillFromTable() {
 }
 
 // ============================================================
-// ДАЛЕЕ ВСТАВИТЬ ЧАСТЬ 2
-// ============================================================
-
-// ============================================================
-// ÷10: ДВОЙНОЙ КЛИК ПО КНОПКЕ
+// ÷10: ДЕЛЕНИЕ РАЗМЕРОВ НА 10
 // ============================================================
 
 function divideCurrentRowBy10() {
@@ -655,6 +661,8 @@ function divideCurrentRowBy10() {
 // ============================================================
 
 function swapDimensions(mode, first, second) {
+    rowCache.clear();
+
     const target = getRowInputs(mode);
 
     if (target.error) {
@@ -671,6 +679,10 @@ function swapDimensions(mode, first, second) {
 
     setEasyUIValue(a, b.value);
     setEasyUIValue(b, value);
+
+    // После swap сбрасываем сохранённое выделение,
+    // чтобы оно не вставилось при следующем клике
+    lastAdminSelection = '';
 
     log('Перестановка выполнена:', mode, first, second);
 }
@@ -933,6 +945,9 @@ function handleFieldDoubleClick(event) {
     event.preventDefault();
     event.stopPropagation();
 
+    // Двойной клик по ячейке — это НЕ выделение для вставки
+    lastAdminSelection = '';
+
     showSwapMenu(input, mode, index);
 }
 
@@ -976,24 +991,25 @@ function createButton(id, text, color, title, action) {
     });
 
     if (action === 'divide') {
-    // Одинарный клик
-button.addEventListener('click', event => {
-    event.preventDefault();
-    event.stopPropagation();
+        // Одинарный клик — разделить размеры на 10
+        button.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
 
-    divideCurrentRowBy10();
-});
-} else {
-    button.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
+            divideCurrentRowBy10();
+        });
+    } else {
+        button.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
 
-        fillFromTable();
-    });
+            fillFromTable();
+        });
+    }
+
+    return button;
 }
 
-return button;
-}
 // ============================================================
 // СОЗДАНИЕ ПАНЕЛИ
 // ============================================================
@@ -1064,7 +1080,7 @@ function createTopPanel() {
         'tm-div10-btn',
         '÷10',
         '#6c757d',
-        'Двойной клик: разделить размеры в сантиметрах на 10',
+        'Разделить размеры в сантиметрах на 10',
         'divide'
     );
 
