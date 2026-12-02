@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TNG Admin поворот колец v3
 // @namespace    http://tampermonkey.net/
-// @version      50.4 
+// @version      50.5
 // @description  Поворот/стрелки/вертикально + женские и мужские размеры колец. F1 — показать/скрыть весь блок.
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
@@ -30,16 +30,17 @@
 
     const WIDTH_GAP_BELOW_CROP = 25;
 
-    // Женские размеры — старые ключи сохранены для совместимости.
+    // Женские размеры — ключи для last-размера сохранены для совместимости.
     const RING_SIZES_KEY = 'tm-ring-sizes-v1';
     const RING_LAST_SIZE_KEY = 'tm-ring-last-size-v1';
 
-    // Мужские размеры — отдельные ключи и отдельное сохранение.
+    // Мужские размеры — отдельные ключи.
     const MALE_RING_SIZES_KEY = 'tm-male-ring-sizes-v1';
     const MALE_RING_LAST_SIZE_KEY = 'tm-male-ring-last-size-v1';
 
-    const RING_DEFAULT_SIZES = ['1.5', '1.8', '2', '2.2', '2.5'];
-    const MALE_RING_DEFAULT_SIZES = [];
+    // Размеры зашиты в скрипт — не зависят от localStorage и не редактируются.
+    const RING_DEFAULT_SIZES = ['1.735', '1.732', '1.651', '1.692'];
+    const MALE_RING_DEFAULT_SIZES = ['1.984', '1.976', '1.956', '1.889'];
 
     const RING_UI_SELECTOR = '#tm-ring-panel';
 
@@ -973,31 +974,6 @@
     // Панель размеров колец
     const ringCleanNumber = v => String(v).trim().replace(',', '.');
 
-    function loadSizeList(key, defaults) {
-        try {
-            const saved = JSON.parse(localStorage.getItem(key));
-            if (Array.isArray(saved)) {
-                return saved.map(ringCleanNumber)
-                    .filter(s => /^\d+(\.\d+)?$/.test(s));
-            }
-        } catch (e) {}
-        return defaults.slice();
-    }
-
-    function saveSizeList(key, list) {
-        try {
-            localStorage.setItem(key, JSON.stringify(list));
-        } catch (e) {}
-    }
-
-    function loadRingSizes() {
-        return loadSizeList(RING_SIZES_KEY, RING_DEFAULT_SIZES);
-    }
-
-    function loadMaleRingSizes() {
-        return loadSizeList(MALE_RING_SIZES_KEY, MALE_RING_DEFAULT_SIZES);
-    }
-
     function findCellByText(text) {
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         let n;
@@ -1089,12 +1065,13 @@
         console.log('💍 Width (cm) =', value);
     }
 
-    // Универсальная работа с двумя независимыми списками.
+    // Две независимые группы размеров. Списки зашиты, редактирование убрано.
     const RING_GROUPS = {
         female: {
             sizesKey:RING_SIZES_KEY,
             lastKey:RING_LAST_SIZE_KEY,
             defaults:RING_DEFAULT_SIZES,
+            defaultLast:'1.735',
             label:'Женские размеры',
             buttonLabel:'ЖЕН',
             mainColor:'#D85A91',
@@ -1104,6 +1081,7 @@
             sizesKey:MALE_RING_SIZES_KEY,
             lastKey:MALE_RING_LAST_SIZE_KEY,
             defaults:MALE_RING_DEFAULT_SIZES,
+            defaultLast:'1.984',
             label:'Мужские размеры',
             buttonLabel:'МУЖ',
             mainColor:'#3498DB',
@@ -1112,8 +1090,7 @@
     };
 
     function getGroupSizes(type) {
-        const cfg = RING_GROUPS[type];
-        return loadSizeList(cfg.sizesKey, cfg.defaults);
+        return RING_GROUPS[type].defaults.slice();
     }
 
     function getLastGroupSize(type) {
@@ -1121,43 +1098,14 @@
         const sizes = getGroupSizes(type);
         const saved = localStorage.getItem(cfg.lastKey);
 
-        return sizes.includes(saved) ? saved : (sizes[0] || '');
+        if (sizes.includes(saved)) return saved;
+        if (sizes.includes(cfg.defaultLast)) return cfg.defaultLast;
+        return sizes[0] || '';
     }
 
     function setLastGroupSize(type, size) {
         const cfg = RING_GROUPS[type];
         if (size) localStorage.setItem(cfg.lastKey, size);
-    }
-
-    function editGroupSizes(type) {
-        const cfg = RING_GROUPS[type];
-        const current = getGroupSizes(type).join(', ');
-
-        const answer = prompt(
-            cfg.label + ' (Width, см) через запятую:',
-            current
-        );
-
-        if (answer === null) return;
-
-        const list = answer
-            .split(/[;,\s]+/)
-            .map(ringCleanNumber)
-            .filter(s => /^\d+(\.\d+)?$/.test(s));
-
-        if (!list.length) {
-            alert('Не найдено ни одного корректного числа. Список не изменён.');
-            return;
-        }
-
-        saveSizeList(cfg.sizesKey, list);
-
-        const last = localStorage.getItem(cfg.lastKey);
-        if (!list.includes(last)) {
-            localStorage.setItem(cfg.lastKey, list[0]);
-        }
-
-        renderRingButtons();
     }
 
     function closeRingDropdowns() {
@@ -1241,7 +1189,7 @@
 
         const mainBtn = makeRingBtn(
             lastSize || cfg.buttonLabel,
-            cfg.label + ': ЛКМ — вставить последний размер; ПКМ — открыть список; двойной клик — редактировать список',
+            cfg.label + ': ЛКМ — вставить последний размер; ПКМ — открыть список',
             cfg.mainColor,
             cfg.mainBorder
         );
@@ -1252,19 +1200,10 @@
             e.preventDefault();
             e.stopPropagation();
 
-            // Второй клик из двойного — игнорируем, чтобы не вставить размер дважды.
             if (e.detail > 1) return;
 
             const selected = getLastGroupSize(type);
             if (selected) selectGroupSize(type, selected);
-            else editGroupSizes(type);
-        });
-
-        mainBtn.addEventListener('dblclick', e => {
-            e.preventDefault();
-            e.stopPropagation();
-            closeRingDropdowns();
-            editGroupSizes(type);
         });
 
         mainBtn.addEventListener('contextmenu', e => {
@@ -1320,8 +1259,6 @@
         });
 
         group.appendChild(dropdown);
-
-        // Кнопка-карандаш удалена — редактирование списка теперь по двойному клику.
 
         return group;
     }
