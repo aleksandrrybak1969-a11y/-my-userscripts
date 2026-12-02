@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Triplenext: автозаполнение размеров
 // @namespace    http://tampermonkey.net/
-// @version      3.85.1
+// @version      3.86.0
 // @description  Автозаполнение размеров, передача между вкладками, перестановка и деление на 10
 // @match        *://*/*
 // @grant        GM_setValue
@@ -101,6 +101,69 @@
         return numbers;
     }
 
+    // ============================================================
+    // ПАРСИНГ ПАР «ДЮЙМЫ (ММ/СМ)»
+    // Пример: L 22.4'' (570mm) x W 10'' (250mm) x H 12.8'' (325mm)
+    // Возвращает массив { raw, value } — ровно как extractNumbers.
+    // Единица выбирается по mode: 'in' -> дюймы, 'cm' -> мм/см.
+    // ============================================================
+
+    const PAIR_RE =
+        /([\d.,]+)\s*(?:''|"|in|″|”)?\s*[\(\[]\s*([\d.,]+)\s*(mm|cm)\s*[\)\]]/gi;
+
+    function extractPairedNumbers(text, mode) {
+        if (!text) return null;
+
+        const matches = [...text.matchAll(PAIR_RE)];
+
+        if (matches.length < 1 || matches.length > 3) {
+            return null;
+        }
+
+        const result = matches.map(match => {
+            const inchesRaw = match[1].trim();
+            const metricRaw = match[2].trim();
+            const metricUnit = match[3].toLowerCase();
+
+            if (mode === 'in') {
+                return {
+                    raw: inchesRaw.replace(',', '.'),
+                    value: parseNumber(inchesRaw)
+                };
+            }
+
+            // mode === 'cm' — берём значение из скобок как есть
+            // (мм или см — так, как указано в исходной строке).
+            return {
+                raw: metricRaw.replace(',', '.'),
+                value: parseNumber(metricRaw)
+            };
+        });
+
+        if (result.some(n =>
+            !Number.isFinite(n.value) || n.value < 0
+        )) {
+            return null;
+        }
+
+        return result;
+    }
+
+    // Универсальный распознаватель: сначала пары, потом обычные числа.
+    // mode нужен для выбора единицы из пары «дюймы (мм/см)».
+    function extractDimensions(text, mode) {
+        if (!text) return null;
+
+        // Если передан mode — пробуем парный парсер.
+        if (mode) {
+            const paired = extractPairedNumbers(text, mode);
+            if (paired) return paired;
+        }
+
+        // Fallback: обычные 1–3 числа.
+        return extractNumbers(text);
+    }
+
 // ============================================================
 // КЛИЕНТСКИЕ САЙТЫ: ПЕРЕДАЧА В ADMIN
 // ============================================================
@@ -117,7 +180,7 @@ if (!isAdminPage) {
 
     function sendSelection(text) {
         text = (text || '').trim();
-        if (!extractNumbers(text)) return;
+        if (!extractDimensions(text, 'in') && !extractDimensions(text, 'cm')) return;
 
         const now = Date.now();
 
@@ -446,17 +509,18 @@ function fillNumbers(numbers, clickedInput, mode, source) {
 }
 
 function fillFromText(text, clickedInput, source) {
-    const numbers = extractNumbers(text);
-
-    if (!numbers) {
-        log('Не удалось извлечь от 1 до 3 чисел:', text);
-        return false;
-    }
-
     const mode = detectInputMode(clickedInput);
 
     if (!mode) {
         log('Не удалось определить строку размеров.');
+        return false;
+    }
+
+    // Парсим с учётом выбранной единицы (in / cm).
+    const numbers = extractDimensions(text, mode);
+
+    if (!numbers) {
+        log('Не удалось извлечь от 1 до 3 чисел:', text);
         return false;
     }
 
@@ -471,7 +535,10 @@ function captureAdminSelection() {
     setTimeout(() => {
         const text = window.getSelection()?.toString().trim();
 
-        if (!text || !extractNumbers(text)) return;
+        if (!text) return;
+
+        if (!extractDimensions(text, 'in') &&
+            !extractDimensions(text, 'cm')) return;
 
         lastAdminSelection = text;
         log('Запомнено выделение:', text);
@@ -489,7 +556,8 @@ function captureInputSelection(event) {
         el.selectionEnd
     ).trim();
 
-    if (!extractNumbers(selected)) return;
+    if (!extractDimensions(selected, 'in') &&
+        !extractDimensions(selected, 'cm')) return;
 
     // Защита: выделение всего содержимого поля — это клик по полю,
     // а не внешнее выделение. Не запоминаем.
@@ -540,7 +608,8 @@ function handleComboClick(event) {
 function receiveCopiedDimensions(text) {
     rowCache.clear();
 
-    if (!extractNumbers(text)) {
+    if (!extractDimensions(text, 'in') &&
+        !extractDimensions(text, 'cm')) {
         log('Полученный текст не распознан:', text);
         return;
     }
