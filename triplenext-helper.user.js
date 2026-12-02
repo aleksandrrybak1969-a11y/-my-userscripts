@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TNG Admin поворот колец v3
 // @namespace    http://tampermonkey.net/
-// @version      50.6
+// @version      50.7
 // @description  Поворот/стрелки/вертикально + женские и мужские размеры колец. F1 — показать/скрыть весь блок.
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
@@ -293,8 +293,8 @@
 
     const rotateBtn = makeButton(BTN_WIDTH, '#00B83F', ICON_FONT, ICON_BTN_MIN_WIDTH);
 
-    // Вертикально теперь оранжевая.
-    const verticalBtn = makeButton(VERTICAL_BTN_WIDTH, '#F28C28', ICON_FONT, ICON_BTN_MIN_WIDTH);
+    // Вертикально теперь фиолетовая (ТЕСТ ОБНОВЛЕНИЯ!)
+    const verticalBtn = makeButton(VERTICAL_BTN_WIDTH, '#9B59B6', ICON_FONT, ICON_BTN_MIN_WIDTH);
     verticalBtn.textContent = LABEL_VERTICAL;
 
     const savedState = localStorage.getItem('rotateBtnState');
