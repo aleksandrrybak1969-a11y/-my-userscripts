@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Triplenext: автозаполнение размеров
 // @namespace    http://tampermonkey.net/
-// @version      3.89.0
+// @version      3.90.0
 // @description  Автозаполнение размеров, передача между вкладками, перестановка и деление на 10
 // @match        *://*/*
 // @grant        GM_setValue
@@ -74,8 +74,14 @@
         return Number(s);
     }
 
+    // Округление half-up с защитой от float-погрешности.
+    // 4.25 / 10 = 0.425 (на деле 0.42499999999999999) -> должно стать 0.43
     function formatNumber(value) {
-        return parseFloat(value.toFixed(2)).toString();
+        const scaled = value * 100;
+        const rounded = Math.round(
+            scaled + Math.sign(scaled) * 1e-9
+        );
+        return parseFloat((rounded / 100).toFixed(2)).toString();
     }
 
     function extractNumbers(text) {
@@ -572,6 +578,9 @@ function captureInputSelection(event) {
 // ============================================================
 
 function handleComboClick(event) {
+    // Только левая кнопка мыши
+    if (event.button !== 0) return;
+
     const input = event.target;
 
     if (
@@ -986,10 +995,10 @@ function showSwapMenu(input, mode, activeIndex) {
 }
 
 // ============================================================
-// ДВОЙНОЙ КЛИК ПО ЯЧЕЙКЕ = МЕНЮ ПЕРЕСТАНОВКИ
+// ПРАВЫЙ КЛИК ПО ЯЧЕЙКЕ = МЕНЮ ПЕРЕСТАНОВКИ
 // ============================================================
 
-function handleFieldDoubleClick(event) {
+function handleFieldContextMenu(event) {
     const input = event.target;
 
     if (
@@ -1011,10 +1020,11 @@ function handleFieldDoubleClick(event) {
 
     if (index < 0 || index > 2) return;
 
+    // Подавляем стандартное контекстное меню браузера
     event.preventDefault();
     event.stopPropagation();
 
-    // Двойной клик по ячейке — это НЕ выделение для вставки
+    // Правый клик — это НЕ выделение для вставки
     lastAdminSelection = '';
 
     showSwapMenu(input, mode, index);
@@ -1234,10 +1244,10 @@ function init() {
         true
     );
 
-    // Двойной клик по ячейке
+    // Правый клик по ячейке = меню перестановки
     document.addEventListener(
-        'dblclick',
-        handleFieldDoubleClick,
+        'contextmenu',
+        handleFieldContextMenu,
         true
     );
 
