@@ -7,8 +7,8 @@
 // @run-at       document-idle
 // @grant        none
 // @license      MIT
-// @updateURL    https://raw.githubusercontent.com/aleksandrybak1969-a11y/-my-userscripts/main/triplenext-arrow-quickbar.user.js
-// @downloadURL  https://raw.githubusercontent.com/aleksandrybak1969-a11y/-my-userscripts/main/triplenext-arrow-quickbar.user.js
+// @updateURL    https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-arrow-quickbar.user.js
+// @downloadURL  https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-arrow-quickbar.user.js
 // ==/UserScript==
 
 (function () {
