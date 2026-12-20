@@ -1,14 +1,14 @@
 // ==UserScript==
-// @name         отдельные панели для стрелок
+// @name         TripleNext Arrow QuickBar
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.7.1
-// @description  Быстрые полупрозрачные мини-панели у стрелок (панель  появляется только при наведении и скрывается при уходе курсора)
+// @version      1.8.0
+// @description  Быстрые мини-панели у стрелок (появляются при наведении, скрываются при уходе курсора; панель управления перетаскивается мышью и скрывается/показывается по F5)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
 // @grant        none
 // @license      MIT
 // @updateURL    https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-arrow-quickbar.user.js
-// @downloadURL  https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-arrow-quickbar.user.js 
+// @downloadURL  https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-arrow-quickbar.user.js
 // ==/UserScript==
 
 (function () {
@@ -16,6 +16,9 @@
 
     const STORAGE_ENABLED = 'tm_qb_enabled_v1';
     const STORAGE_SUPPRESS = 'tm_qb_suppress_v1';
+    const STORAGE_CONTROLS_POS = 'tm_qb_controls_pos_v1';
+    const STORAGE_CONTROLS_HIDDEN = 'tm_qb_controls_hidden_v1';
+
     const PANEL_SELECTOR = '.measurementsPanel';
     const CANDIDATE_PRIMARY_WAIT_MS = 220;
     const CANDIDATE_FALLBACK_WAIT_MS = 110;
@@ -276,9 +279,18 @@
                 opacity: 0.55;
                 transition: opacity 0.1s ease;
                 font-family: "Segoe UI", Arial, sans-serif;
+                cursor: move;
+                user-select: none;
+                touch-action: none;
             }
             #tm-qb-controls:hover {
                 opacity: 0.98;
+            }
+            #tm-qb-controls.tm-qb-dragging-controls {
+                opacity: 0.95;
+            }
+            #tm-qb-controls.tm-qb-controls-hidden {
+                display: none !important;
             }
             .tm-qb-toggle {
                 padding: 3px 7px;
@@ -427,8 +439,122 @@
             controlsEl.appendChild(btnBrush);
             controlsEl.appendChild(btnToggleWin);
             document.body.appendChild(controlsEl);
+
+            restoreControlsPosition();
+            attachControlsDrag();
+            restoreControlsVisibility();
             updateControlsUi();
         }
+    }
+
+    // === Перетаскивание и скрытие панели управления ===
+
+    function restoreControlsPosition() {
+        if (!controlsEl) return;
+        try {
+            const raw = localStorage.getItem(STORAGE_CONTROLS_POS);
+            if (!raw) return;
+            const pos = JSON.parse(raw);
+            if (typeof pos.left === 'number' && typeof pos.top === 'number') {
+                const r = controlsEl.getBoundingClientRect();
+                const w = r.width || 180;
+                const h = r.height || 30;
+                const maxLeft = Math.max(0, window.innerWidth - w);
+                const maxTop = Math.max(0, window.innerHeight - h);
+                const left = Math.max(0, Math.min(maxLeft, pos.left));
+                const top = Math.max(0, Math.min(maxTop, pos.top));
+                controlsEl.style.left = `${left}px`;
+                controlsEl.style.top = `${top}px`;
+                controlsEl.style.right = 'auto';
+            }
+        } catch (_) {}
+    }
+
+    function saveControlsPosition() {
+        if (!controlsEl) return;
+        const r = controlsEl.getBoundingClientRect();
+        try {
+            localStorage.setItem(STORAGE_CONTROLS_POS, JSON.stringify({
+                left: Math.round(r.left),
+                top: Math.round(r.top),
+            }));
+        } catch (_) {}
+    }
+
+    function attachControlsDrag() {
+        if (!controlsEl || controlsEl.dataset.tmQbDragBound === '1') return;
+        controlsEl.dataset.tmQbDragBound = '1';
+
+        let dragging = false;
+        let startX = 0;
+        let startY = 0;
+        let origLeft = 0;
+        let origTop = 0;
+
+        const onMove = (e) => {
+            if (!dragging) return;
+            const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+            const dx = cx - startX;
+            const dy = cy - startY;
+            let left = origLeft + dx;
+            let top = origTop + dy;
+            const r = controlsEl.getBoundingClientRect();
+            const maxLeft = Math.max(0, window.innerWidth - r.width);
+            const maxTop = Math.max(0, window.innerHeight - r.height);
+            left = Math.max(0, Math.min(maxLeft, left));
+            top = Math.max(0, Math.min(maxTop, top));
+            controlsEl.style.left = `${left}px`;
+            controlsEl.style.top = `${top}px`;
+            controlsEl.style.right = 'auto';
+        };
+
+        const onUp = () => {
+            if (!dragging) return;
+            dragging = false;
+            controlsEl.classList.remove('tm-qb-dragging-controls');
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onUp);
+            saveControlsPosition();
+        };
+
+        const onDown = (e) => {
+            if (e.target && e.target.closest && e.target.closest('button')) return;
+            if (e.button !== undefined && e.button !== 0) return;
+
+            dragging = true;
+            controlsEl.classList.add('tm-qb-dragging-controls');
+            const r = controlsEl.getBoundingClientRect();
+            origLeft = r.left;
+            origTop = r.top;
+            startX = e.touches ? e.touches[0].clientX : e.clientX;
+            startY = e.touches ? e.touches[0].clientY : e.clientY;
+
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+            window.addEventListener('touchmove', onMove, { passive: true });
+            window.addEventListener('touchend', onUp);
+            e.preventDefault();
+        };
+
+        controlsEl.addEventListener('mousedown', onDown);
+        controlsEl.addEventListener('touchstart', onDown, { passive: false });
+    }
+
+    function restoreControlsVisibility() {
+        if (!controlsEl) return;
+        const hidden = localStorage.getItem(STORAGE_CONTROLS_HIDDEN) === '1';
+        controlsEl.classList.toggle('tm-qb-controls-hidden', hidden);
+    }
+
+    function toggleControlsVisibility() {
+        if (!controlsEl) return;
+        const isHidden = controlsEl.classList.contains('tm-qb-controls-hidden');
+        const nextHidden = !isHidden;
+        controlsEl.classList.toggle('tm-qb-controls-hidden', nextHidden);
+        localStorage.setItem(STORAGE_CONTROLS_HIDDEN, nextHidden ? '1' : '0');
     }
 
     function cycleBrushMode() {
@@ -1392,7 +1518,6 @@
             list.push({ el, x, y, name, useMove, usePointer });
         };
 
-        // 1. Чистые mouseover+mouseenter по всем слоям стрелки
         pushUnique(arrow.baseHitbox, arrow.midX, arrow.midY, 'baseHitbox', false, false);
         pushUnique(arrow.topHitbox,  arrow.midX, arrow.midY, 'topHitbox',  false, false);
         pushUnique(arrow.basePath,   arrow.midX, arrow.midY, 'basePath',   false, false);
@@ -1400,7 +1525,6 @@
         pushUnique(arrow.labelRect,  arrow.labelX, arrow.labelY, 'labelRect', false, false);
         pushUnique(arrow.labelText,  arrow.labelX, arrow.labelY, 'labelText', false, false);
 
-        // 2. Резерв с mousemove и pointer* (buttons: 0 — безопасно, без перетаскивания)
         pushUnique(arrow.baseHitbox, arrow.midX, arrow.midY, 'baseHitbox+move', true, false);
         pushUnique(arrow.topHitbox,  arrow.midX, arrow.midY, 'topHitbox+move+ptr', true, true);
         pushUnique(arrow.basePath,   arrow.midX, arrow.midY, 'basePath+move+ptr', true, true);
@@ -1481,7 +1605,6 @@
         const panel = getPanel();
         if (!panel || !currentSvg || paintModeActive) return { ok: false, hoverSource: null };
 
-        // 1. Быстрый путь: панель уже подтверждённо стоит на этой стрелке
         if (isPanelConfirmedOnArrow(panel, arrow)) {
             activeArrowByPanel = arrow.key;
             lastHoveredArrowKey = arrow.key;
@@ -1489,7 +1612,6 @@
             return { ok: true, hoverSource: 'already-open' };
         }
 
-        // 2. Если только что был pre-hover для ЭТОЙ стрелки и панель успела открыться/сдвинуться
         if (!isPreHover && preHoverState && preHoverState.arrowKey === arrow.key && Date.now() - preHoverState.time < 500) {
             const curAfterPre = getPanelInfo(panel);
             const preReason = didPanelRespondToArrow(preHoverState.prevInfo, curAfterPre, arrow);
@@ -1518,7 +1640,6 @@
                 return { ok: false, hoverSource: null };
             }
 
-            // Не шлём mouseout перед первым кандидатом, если курсор и так уже на этой стрелке
             const keepLiveHover = i === 0 && lastHoveredArrowKey === arrow.key && currentlyHoveredEl === cand.el;
             if (!keepLiveHover && currentlyHoveredEl && currentlyHoveredEl !== cand.el) {
                 clearCurrentHover(cand.el);
@@ -1541,7 +1662,6 @@
                 return { ok: true, hoverSource: `${cand.name}:${res.reason}` };
             }
 
-            // Если сохранённый preferredHoverKind не сработал — сбрасываем, чтобы не застревать
             if (i === 0 && preferredHoverKind === cand.name && !isPreHover) {
                 preferredHoverKind = null;
             }
@@ -1610,7 +1730,6 @@
 
         let info = readSmInfo(panel);
 
-        // 1. Галочка уже стоит -> снимаем
         if (info.el && info.checked) {
             safeClickTarget(panel, info.el);
             await sleep(30);
@@ -1621,7 +1740,6 @@
             return;
         }
 
-        // 2. Чекбокс видим и не заблокирован -> ставим сразу
         if (info.el && info.usable && !info.checked) {
             safeClickTarget(panel, info.el);
             await sleep(35);
@@ -1635,7 +1753,6 @@
             }
         }
 
-        // 3. Чекбокс скрыт/отключён сайтом -> ищем держателя и переносим галочку
         const others = latestArrows.filter((a) => a.key !== arrow.key);
         const prioritized = [
             ...others.filter((a) => arrowStateCache.get(a.key)?.isScaling),
@@ -2101,7 +2218,6 @@
             if (kind) lastRealHoverKind = kind;
             if (panel) observeRealHoverLearning(arrow, prevInfo);
 
-            // Показать бар текущей стрелки, скрыть остальные
             hideAllBarsExcept(arrow.key);
             const curEntry = barMap.get(arrow.key);
             if (curEntry) curEntry.el.classList.add('tm-qb-visible');
@@ -2292,6 +2408,13 @@
         window.addEventListener('resize', () => {
             hasLearnedOffset = false;
             lastVerifiedRect = null;
+            if (controlsEl) {
+                // подправим позицию панели, если она осталась за пределами окна
+                const r = controlsEl.getBoundingClientRect();
+                if (r.right > window.innerWidth || r.bottom > window.innerHeight) {
+                    restoreControlsPosition();
+                }
+            }
             scheduleSync();
         }, { passive: true });
         window.addEventListener('mouseup', onWindowMouseUp, true);
@@ -2303,6 +2426,12 @@
             }
         }, { passive: true });
         window.addEventListener('keydown', (e) => {
+            if (e.key === 'F5' || e.code === 'F5') {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleControlsVisibility();
+                return;
+            }
             if (e.altKey && (e.code === 'KeyM' || e.key.toLowerCase() === 'm')) {
                 e.preventDefault();
                 toggleNativeWindow();
@@ -2310,7 +2439,7 @@
                 e.preventDefault();
                 toggleBrushShortcut();
             }
-        });
+        }, true);
     }
 
     init();
