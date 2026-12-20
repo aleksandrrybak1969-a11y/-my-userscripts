@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         TripleNext Arrow QuickBar
+// @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.8.0
-// @description  Быстрые мини-панели у стрелок (появляются при наведении, скрываются при уходе курсора; панель управления перетаскивается мышью и скрывается/показывается по F5)
+// @version      1.8.1
+// @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по F4)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
 // @grant        none
@@ -147,12 +147,17 @@
             #tm-qb-layer.tm-qb-paint-mode .tm-qb-btn {
                 pointer-events: none !important;
             }
-            #tm-qb-layer.tm-qb-paint-mode .tm-qb-bar,
-            #tm-qb-layer.tm-qb-paint-mode .tm-qb-bar:hover {
-                opacity: 0.14 !important;
+            /* В режиме закраски: обычные (ненаведённые) бары полностью невидимы */
+            #tm-qb-layer.tm-qb-paint-mode .tm-qb-bar {
+                opacity: 0 !important;
                 filter: grayscale(100%);
                 background: rgba(18, 20, 26, 0.35) !important;
                 border-color: rgba(255, 255, 255, 0.2) !important;
+            }
+            /* Показанные/наведённые бары остаются видимыми, но приглушёнными */
+            #tm-qb-layer.tm-qb-paint-mode .tm-qb-bar.tm-qb-visible,
+            #tm-qb-layer.tm-qb-paint-mode .tm-qb-bar:hover {
+                opacity: 0.14 !important;
             }
             .tm-qb-bar {
                 position: absolute;
@@ -2409,7 +2414,6 @@
             hasLearnedOffset = false;
             lastVerifiedRect = null;
             if (controlsEl) {
-                // подправим позицию панели, если она осталась за пределами окна
                 const r = controlsEl.getBoundingClientRect();
                 if (r.right > window.innerWidth || r.bottom > window.innerHeight) {
                     restoreControlsPosition();
@@ -2426,7 +2430,7 @@
             }
         }, { passive: true });
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'F5' || e.code === 'F5') {
+            if (e.key === 'F4' || e.code === 'F4') {
                 e.preventDefault();
                 e.stopPropagation();
                 toggleControlsVisibility();
