@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.8.1
-// @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по F4)
+// @version      1.8.2
+// @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по F4; CS→S, SM красным)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
 // @grant        none
@@ -94,7 +94,7 @@
         { key: 'H',   label: 'H',   title: 'Height',                                 cls: '' },
         { key: 'D',   label: 'D',   title: 'Depth',                                  cls: '' },
         { key: 'FS',  label: 'FS',  title: 'Fixed Size',                             cls: '' },
-        { key: 'CS',  label: 'CS',  title: 'Custom Size',                            cls: '' },
+        { key: 'CS',  label: 'S',   title: 'Custom Size',                            cls: '' },
         { key: 'P',   label: 'P',   title: 'Position',                               cls: '' },
         { key: 'AR',  label: 'AR',  title: 'AR Position',                            cls: '' },
         { key: 'SM',  label: 'SM',  title: 'Is scaling measure (автоперенос галочки)', cls: 'tm-qb-sm' },
@@ -245,10 +245,14 @@
                 border-color: #93c5fd;
                 color: #ffffff;
             }
+            /* SM — красный шрифт всегда */
+            .tm-qb-btn.tm-qb-sm {
+                color: #ff4d4d !important;
+            }
             .tm-qb-btn.tm-qb-sm.tm-qb-active {
                 background: rgba(14, 165, 233, 0.95);
                 border-color: #bae6fd;
-                color: #ffffff;
+                color: #ff4d4d !important;
             }
             .tm-qb-btn.tm-qb-has-badge {
                 border-color: #fca5a5;
