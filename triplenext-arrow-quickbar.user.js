@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.7.0
-// @description  Быстрые полупрозрачные мини-панели у стрелок (панель появляется только при наведении и скрывается при уходе  курсора)
+// @version      1.7.1
+// @description  Быстрые полупрозрачные мини-панели у стрелок (панель появляется только при наведении и скрывается при уходе курсора)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
 // @grant        none
