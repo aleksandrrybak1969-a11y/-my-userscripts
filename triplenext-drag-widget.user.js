@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Виджит перетаскиваемый
 // @namespace    http://tampermonkey.net/
-// @version      20.0
+// @version      20.1
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
 // @grant        GM_getValue
