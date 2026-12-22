@@ -1,21 +1,26 @@
 // ==UserScript==
-// @name         Виджит перетаскиваемый
+// @name         Triplenext: Drag Widget + Block Additional Properties
 // @namespace    http://tampermonkey.net/
-// @version      20.1
+// @version      1.0
+// @description  Перетаскиваемые диалоги + блокировка кнопки Additional Properties
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_addStyle
 // @run-at       document-idle
-// @updateURL    https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-drag-widget.user.js
-// @downloadURL  https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-drag-widget.user.js
+// @updateURL    https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-combined.user.js
+// @downloadURL  https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-combined.user.js
 // ==/UserScript==
 
 (function() {
     'use strict';
 
+    /* ============================================================
+     *  ЧАСТЬ 1. Перетаскиваемый виджет (диалоги jQuery UI)
+     * ============================================================ */
+
     const LOG = (...a) => console.log('[DragWidget]', ...a);
-    const STORAGE_KEY = 'dragWidget_compareBag_uidialog_v20';
+    const DRAG_STORAGE_KEY = 'dragWidget_compareBag_uidialog_v20';
 
     GM_addStyle(`
         .drag-widget-handle {
@@ -41,11 +46,11 @@
     `);
 
     function savePos(x, y) {
-        try { GM_setValue(STORAGE_KEY, JSON.stringify({ x, y })); } catch (e) {}
+        try { GM_setValue(DRAG_STORAGE_KEY, JSON.stringify({ x, y })); } catch (e) {}
     }
     function loadPos() {
         try {
-            const raw = GM_getValue(STORAGE_KEY, null);
+            const raw = GM_getValue(DRAG_STORAGE_KEY, null);
             if (!raw) return null;
             const p = JSON.parse(raw);
             if (typeof p.x === 'number' && typeof p.y === 'number') return p;
@@ -95,7 +100,6 @@
         let dragging = false, offsetX = 0, offsetY = 0;
         let saveTimer = null;
 
-        // ★ Только классы, никаких inline-стилей у handle
         function setHandleClass(handle, on, dragging) {
             if (!handle) return;
             if (on) {
@@ -202,22 +206,139 @@
         LOG('Готово к перетаскиванию (за нижнюю строку):', el.className);
     }
 
-    function scan() {
+    function scanDialogs() {
         document.querySelectorAll('.ui-dialog').forEach(el => {
             makeDraggable(el);
         });
     }
 
-    const observer = new MutationObserver(scan);
-    observer.observe(document.body, { childList: true, subtree: true });
+    /* ============================================================
+     *  ЧАСТЬ 2. Блокировка Additional Properties
+     * ============================================================ */
 
-    scan();
-    setTimeout(scan, 2000);
-    setTimeout(scan, 5000);
+    const BTN_SEL = '#additionalPropertiesBtn';
+    const EVENTS = ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend'];
+    const BLOCK_STORAGE_KEY = 'tm_block_additional_props';
+    const OFFSET_LEFT_PX = 142;
 
+    let blocked = localStorage.getItem(BLOCK_STORAGE_KEY) !== 'false';
+
+    function stop(e) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    function isInsideBtn(target) {
+        return target && target.closest && target.closest(BTN_SEL);
+    }
+
+    EVENTS.forEach(evt => {
+        document.addEventListener(evt, function(e) {
+            if (blocked && isInsideBtn(e.target)) stop(e);
+        }, true);
+    });
+
+    function attachBlock(el) {
+        if (!el || el.dataset.__blocked) return;
+        el.dataset.__blocked = '1';
+        EVENTS.forEach(evt => el.addEventListener(evt, function(e) {
+            if (blocked) stop(e);
+        }, true));
+    }
+
+    function scanBlock() {
+        document.querySelectorAll(BTN_SEL).forEach(attachBlock);
+    }
+
+    function createBlockButton() {
+        if (document.getElementById('tm-block-toggle')) return;
+
+        const btn = document.createElement('div');
+        btn.id = 'tm-block-toggle';
+        btn.style.cssText = `
+            position: fixed;
+            z-index: 2147483647;
+            padding: 1px 4px;
+            font: 11px/1.1 sans-serif;
+            border-radius: 3px;
+            cursor: pointer;
+            user-select: none;
+            pointer-events: auto;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+            white-space: nowrap;
+        `;
+
+        function updateLook() {
+            btn.textContent = blocked ? '🔒' : '🔓';
+            btn.style.background = blocked ? '#d9534f' : '#5cb85c';
+            btn.style.color = '#fff';
+            btn.title = blocked ? 'Блокировка ВКЛ (клик — выключить)' : 'Блокировка ВЫКЛ (клик — включить)';
+        }
+
+        updateLook();
+
+        EVENTS.forEach(evt => {
+            btn.addEventListener(evt, function(e) {
+                e.stopImmediatePropagation();
+                e.stopPropagation();
+                if (evt === 'click') {
+                    blocked = !blocked;
+                    localStorage.setItem(BLOCK_STORAGE_KEY, blocked ? 'true' : 'false');
+                    updateLook();
+                    console.log('[TM] Блокировка:', blocked ? 'ВКЛ' : 'ВЫКЛ');
+                }
+            }, true);
+        });
+
+        document.body.appendChild(btn);
+    }
+
+    function positionBlockButton() {
+        const anchor = document.querySelector(BTN_SEL);
+        const btn = document.getElementById('tm-block-toggle');
+        if (!anchor || !btn) return;
+
+        const arrow = anchor.querySelector('span.glyphicon') || anchor;
+        const rect = arrow.getBoundingClientRect();
+        const btnWidth = btn.offsetWidth || 20;
+        const btnHeight = btn.offsetHeight || 16;
+
+        const left = Math.max(4, rect.left - btnWidth - OFFSET_LEFT_PX);
+        btn.style.left = left + 'px';
+        btn.style.top  = (rect.top + (rect.height - btnHeight) / 2) + 'px';
+    }
+
+    /* ============================================================
+     *  ОБЩИЙ ЗАПУСК / НАБЛЮДАТЕЛИ
+     * ============================================================ */
+
+    function scanAll() {
+        scanDialogs();
+        scanBlock();
+        createBlockButton();
+        positionBlockButton();
+    }
+
+    // Один общий наблюдатель вместо двух
+    const observer = new MutationObserver(() => {
+        scanAll();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+
+    // Первичный запуск + подстраховка
+    scanAll();
+    setTimeout(scanAll, 2000);
+    setTimeout(scanAll, 5000);
+
+    // Сброс позиции виджета (как было)
     window.__resetPos = () => {
-        try { GM_setValue(STORAGE_KEY, ''); LOG('Позиция сброшена'); } catch (e) {}
+        try { GM_setValue(DRAG_STORAGE_KEY, ''); LOG('Позиция сброшена'); } catch (e) {}
     };
 
-    LOG('Скрипт v20 запущен');
+    // Scroll/resize только для кнопки блокировки
+    window.addEventListener('scroll', positionBlockButton, true);
+    window.addEventListener('resize', positionBlockButton);
+
+    LOG('Объединённый скрипт v1.0 запущен (drag widget + block additional props)');
 })();
