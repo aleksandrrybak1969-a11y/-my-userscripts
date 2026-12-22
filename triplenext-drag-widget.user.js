@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Triplenext: Drag Widget + Block Additional Properties
 // @namespace    http://tampermonkey.net/
-// @version      1.2
+// @version      1.1
 // @description  Перетаскиваемые диалоги + блокировка кнопки Additional Properties
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
@@ -294,6 +294,10 @@
         document.body.appendChild(btn);
     }
 
+    /* --- Позиционирование кнопки блокировки (без отставания при скролле) --- */
+
+    let rafPending = false;
+
     function positionBlockButton() {
         const anchor = document.querySelector(BTN_SEL);
         const btn = document.getElementById('tm-block-toggle');
@@ -305,8 +309,21 @@
         const btnHeight = btn.offsetHeight || 16;
 
         const left = Math.max(4, rect.left - btnWidth - OFFSET_LEFT_PX);
-        btn.style.left = left + 'px';
-        btn.style.top  = (rect.top + (rect.height - btnHeight) / 2) + 'px';
+        const top  = rect.top + (rect.height - btnHeight) / 2;
+
+        const newLeft = Math.round(left) + 'px';
+        const newTop  = Math.round(top)  + 'px';
+        if (btn.style.left !== newLeft) btn.style.left = newLeft;
+        if (btn.style.top  !== newTop)  btn.style.top  = newTop;
+    }
+
+    function schedulePosition() {
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(() => {
+            rafPending = false;
+            positionBlockButton();
+        });
     }
 
     /* ============================================================
@@ -317,7 +334,7 @@
         scanDialogs();
         scanBlock();
         createBlockButton();
-        positionBlockButton();
+        schedulePosition();
     }
 
     // Один общий наблюдатель вместо двух
@@ -336,9 +353,14 @@
         try { GM_setValue(DRAG_STORAGE_KEY, ''); LOG('Позиция сброшена'); } catch (e) {}
     };
 
-    // Scroll/resize только для кнопки блокировки
-    window.addEventListener('scroll', positionBlockButton, true);
-    window.addEventListener('resize', positionBlockButton);
+    // Скролл/ресайз — синхронно с кадром отрисовки, чтобы кнопка не отставала
+    window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
+    window.addEventListener('resize', schedulePosition, { passive: true });
+    document.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
 
-    LOG('Объединённый скрипт v1.0 запущен (drag widget + block additional props)');
+    // Если якорь меняет размер/положение без скролла (например, раскрылся блок)
+    const anchorResizeObserver = new ResizeObserver(schedulePosition);
+    anchorResizeObserver.observe(document.body);
+
+    LOG('Объединённый скрипт v1.1 запущен (drag widget + block additional props)');
 })();
