@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Triplenext: Drag Widget + Block Additional Properties
 // @namespace    http://tampermonkey.net/
-// @version      1.1
-// @description  Перетаскиваемые диалоги + блокировка кнопки Additional Properties
+// @version      3.0
+// @description  Перетаскиваемые диалоги + блокировка кнопки Additional Properties (кнопка inline перед якорем)
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -213,13 +213,13 @@
     }
 
     /* ============================================================
-     *  ЧАСТЬ 2. Блокировка Additional Properties
+     *  ЧАСТЬ 2. Блокировка Additional Properties (простой вариант)
+     *  Кнопка вставляется прямо перед якорем → скроллится вместе с ним
      * ============================================================ */
 
     const BTN_SEL = '#additionalPropertiesBtn';
     const EVENTS = ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend'];
     const BLOCK_STORAGE_KEY = 'tm_block_additional_props';
-    const OFFSET_LEFT_PX = 142;
 
     let blocked = localStorage.getItem(BLOCK_STORAGE_KEY) !== 'false';
 
@@ -254,17 +254,20 @@
     function createBlockButton() {
         if (document.getElementById('tm-block-toggle')) return;
 
-        const btn = document.createElement('div');
+        const anchor = document.querySelector(BTN_SEL);
+        if (!anchor || !anchor.parentElement) return;
+
+        const btn = document.createElement('span');
         btn.id = 'tm-block-toggle';
         btn.style.cssText = `
-            position: fixed;
-            z-index: 2147483647;
+            display: inline-block;
+            margin-right: 7mm;
             padding: 1px 4px;
             font: 11px/1.1 sans-serif;
             border-radius: 3px;
             cursor: pointer;
             user-select: none;
-            pointer-events: auto;
+            vertical-align: middle;
             box-shadow: 0 1px 2px rgba(0,0,0,0.2);
             white-space: nowrap;
         `;
@@ -273,7 +276,9 @@
             btn.textContent = blocked ? '🔒' : '🔓';
             btn.style.background = blocked ? '#d9534f' : '#5cb85c';
             btn.style.color = '#fff';
-            btn.title = blocked ? 'Блокировка ВКЛ (клик — выключить)' : 'Блокировка ВЫКЛ (клик — включить)';
+            btn.title = blocked
+                ? 'Блокировка ВКЛ (клик — выключить)'
+                : 'Блокировка ВЫКЛ (клик — включить)';
         }
 
         updateLook();
@@ -291,39 +296,9 @@
             }, true);
         });
 
-        document.body.appendChild(btn);
-    }
-
-    /* --- Позиционирование кнопки блокировки (без отставания при скролле) --- */
-
-    let rafPending = false;
-
-    function positionBlockButton() {
-        const anchor = document.querySelector(BTN_SEL);
-        const btn = document.getElementById('tm-block-toggle');
-        if (!anchor || !btn) return;
-
-        const arrow = anchor.querySelector('span.glyphicon') || anchor;
-        const rect = arrow.getBoundingClientRect();
-        const btnWidth = btn.offsetWidth || 20;
-        const btnHeight = btn.offsetHeight || 16;
-
-        const left = Math.max(4, rect.left - btnWidth - OFFSET_LEFT_PX);
-        const top  = rect.top + (rect.height - btnHeight) / 2;
-
-        const newLeft = Math.round(left) + 'px';
-        const newTop  = Math.round(top)  + 'px';
-        if (btn.style.left !== newLeft) btn.style.left = newLeft;
-        if (btn.style.top  !== newTop)  btn.style.top  = newTop;
-    }
-
-    function schedulePosition() {
-        if (rafPending) return;
-        rafPending = true;
-        requestAnimationFrame(() => {
-            rafPending = false;
-            positionBlockButton();
-        });
+        // Вставляем ПЕРЕД якорем — кнопка встанет слева от стрелки
+        // и будет скроллиться вместе с ней без всякого JS-позиционирования.
+        anchor.parentElement.insertBefore(btn, anchor);
     }
 
     /* ============================================================
@@ -334,33 +309,28 @@
         scanDialogs();
         scanBlock();
         createBlockButton();
-        schedulePosition();
     }
 
     // Один общий наблюдатель вместо двух
     const observer = new MutationObserver(() => {
         scanAll();
     });
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'class']
+    });
 
     // Первичный запуск + подстраховка
     scanAll();
     setTimeout(scanAll, 2000);
     setTimeout(scanAll, 5000);
 
-    // Сброс позиции виджета (как было)
+    // Сброс позиции виджета
     window.__resetPos = () => {
         try { GM_setValue(DRAG_STORAGE_KEY, ''); LOG('Позиция сброшена'); } catch (e) {}
     };
 
-    // Скролл/ресайз — синхронно с кадром отрисовки, чтобы кнопка не отставала
-    window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
-    window.addEventListener('resize', schedulePosition, { passive: true });
-    document.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
-
-    // Если якорь меняет размер/положение без скролла (например, раскрылся блок)
-    const anchorResizeObserver = new ResizeObserver(schedulePosition);
-    anchorResizeObserver.observe(document.body);
-
-    LOG('Объединённый скрипт v1.1 запущен (drag widget + block additional props)');
+    LOG('Объединённый скрипт v3.0 запущен (drag widget + block additional props, кнопка inline)');
 })();
