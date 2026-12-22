@@ -5,7 +5,7 @@
 // @description  Перетаскиваемые диалоги + блокировка кнопки Additional Properties (кнопка inline перед якорем)
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
-// @grant        GM_getValue
+// @grant        GM_getValue 
 // @grant        GM_addStyle
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-combined.user.js
