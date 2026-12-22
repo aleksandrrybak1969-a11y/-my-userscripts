@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Triplenext: Drag Widget + Block Additional Properties
 // @namespace    http://tampermonkey.net/
-// @version      3.0
+// @version      3.1
 // @description  Перетаскиваемые диалоги + блокировка кнопки Additional Properties (кнопка inline перед якорем)
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
