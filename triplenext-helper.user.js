@@ -1,7 +1,8 @@
+
 // ==UserScript==
 // @name         TNG Admin поворот колец v3
 // @namespace    http://tampermonkey.net/
-// @version      50.8
+// @version      51.0
 // @description  Поворот/стрелки/вертикально + женские и мужские размеры колец. F1 — показать/скрыть весь блок.
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
@@ -30,15 +31,11 @@
 
     const WIDTH_GAP_BELOW_CROP = 25;
 
-    // Женские размеры — ключи для last-размера сохранены для совместимости.
     const RING_SIZES_KEY = 'tm-ring-sizes-v1';
     const RING_LAST_SIZE_KEY = 'tm-ring-last-size-v1';
-
-    // Мужские размеры — отдельные ключи.
     const MALE_RING_SIZES_KEY = 'tm-male-ring-sizes-v1';
     const MALE_RING_LAST_SIZE_KEY = 'tm-male-ring-last-size-v1';
 
-    // Размеры зашиты в скрипт — не зависят от localStorage и не редактируются.
     const RING_DEFAULT_SIZES = ['1.735', '1.732', '1.651', '1.692'];
     const MALE_RING_DEFAULT_SIZES = ['1.984', '1.976', '1.956', '1.889'];
 
@@ -90,15 +87,23 @@
 
     function simulateClick(elem) {
         if (!elem) return;
-        elem.dispatchEvent(new MouseEvent('mousedown', {bubbles:true, cancelable:true, view:window}));
-        elem.dispatchEvent(new MouseEvent('mouseup', {bubbles:true, cancelable:true, view:window}));
-        elem.dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true, view:window}));
+        elem.dispatchEvent(new MouseEvent('mousedown', {
+            bubbles:true, cancelable:true, view:window
+        }));
+        elem.dispatchEvent(new MouseEvent('mouseup', {
+            bubbles:true, cancelable:true, view:window
+        }));
+        elem.dispatchEvent(new MouseEvent('click', {
+            bubbles:true, cancelable:true, view:window
+        }));
     }
 
     function clickAt(elem) {
         if (!elem) return;
         const r = elem.getBoundingClientRect();
-        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+
         ['mousedown', 'mouseup', 'click'].forEach(type =>
             elem.dispatchEvent(new MouseEvent(type, {
                 bubbles:true, cancelable:true, view:window,
@@ -116,7 +121,9 @@
     function loadInset() {
         try {
             const v = JSON.parse(localStorage.getItem(INSET_KEY));
-            if (v && isFinite(v.l) && isFinite(v.r)) return {l:v.l, r:v.r};
+            if (v && isFinite(v.l) && isFinite(v.r)) {
+                return {l:v.l, r:v.r};
+            }
         } catch (e) {}
         return {l:0, r:0};
     }
@@ -135,8 +142,12 @@
         try {
             const m = /(?:^|&)url=([^&]*)/.exec(String(body));
             if (!m) return null;
-            let b64 = decodeURIComponent(m[1]).replace(/^data:image\/\w+;base64,/, '');
+
+            let b64 = decodeURIComponent(m[1])
+                .replace(/^data:image\/\w+;base64,/, '');
+
             const bin = atob(b64.slice(0, 64));
+
             if (bin.charCodeAt(1) !== 0x50 ||
                 bin.charCodeAt(2) !== 0x4E ||
                 bin.charCodeAt(3) !== 0x47) return null;
@@ -165,6 +176,7 @@
     XMLHttpRequest.prototype.send = function(body) {
         if (/TrimProductImage/i.test(this._u || '')) {
             const size = pngSize(body);
+
             this.addEventListener('load', () => {
                 try {
                     const r = JSON.parse(this.responseText);
@@ -177,21 +189,29 @@
                 } catch (e) {}
             }, {once:true});
         }
+
         return _send.apply(this, arguments);
     };
 
     // Вспомогательные функции
     const getArrows = (minWidth = 0) =>
-        Array.from(document.querySelectorAll('#canvas svg path[marker-start][marker-end]'))
-            .filter(p => p.isConnected && p.getBoundingClientRect().width >= minWidth);
+        Array.from(document.querySelectorAll(
+            '#canvas svg path[marker-start][marker-end]'
+        )).filter(p =>
+            p.isConnected &&
+            p.getBoundingClientRect().width >= minWidth
+        );
 
     function imageLocal() {
         const svg = document.querySelector('#canvas svg');
         if (!svg) return null;
 
-        let best = null, area = 0;
+        let best = null;
+        let area = 0;
+
         svg.querySelectorAll('image').forEach(img => {
             const r = img.getBoundingClientRect();
+
             if (r.width * r.height > area) {
                 area = r.width * r.height;
                 best = r;
@@ -201,6 +221,7 @@
         if (!best) return null;
 
         const s = svg.getBoundingClientRect();
+
         return {
             x:best.left-s.left,
             y:best.top-s.top,
@@ -224,6 +245,7 @@
             prev = cur;
             await sleep(100);
         }
+
         return prev;
     }
 
@@ -231,7 +253,9 @@
         return await waitFor(() => {
             const svg = document.querySelector('#canvas svg');
             if (!svg) return null;
+
             const r = svg.getBoundingClientRect();
+
             return r.width < 10 || r.height < 10 ? null : svg;
         }, timeout, 100);
     }
@@ -249,30 +273,43 @@
 
     function isModalOpen() {
         const nodes = document.querySelectorAll(MODAL_SELECTORS);
+
         for (const el of nodes) {
             const cs = getComputedStyle(el);
+
             if (cs.display === 'none' || cs.visibility === 'hidden') continue;
             if (el.offsetParent === null) continue;
+
             return true;
         }
+
         return false;
     }
 
     const styleEl = document.createElement('style');
+
     styleEl.textContent = `
         .w-btn-busy {
             background-color:#dc3545 !important;
             cursor:wait !important;
             opacity:1 !important;
         }
+
         .w-style-btn {
             border-radius:10px !important;
             box-shadow:none !important;
             transition:filter 0.2s ease !important;
         }
-        .w-style-btn:hover { filter:brightness(1.15); }
-        .w-style-btn:active { filter:brightness(0.95); }
+
+        .w-style-btn:hover {
+            filter:brightness(1.15);
+        }
+
+        .w-style-btn:active {
+            filter:brightness(0.95);
+        }
     `;
+
     document.head.appendChild(styleEl);
 
     function makeButton(width, background, font, minWidth) {
@@ -291,10 +328,14 @@
         return btn;
     }
 
-    const rotateBtn = makeButton(BTN_WIDTH, '#00B83F', ICON_FONT, ICON_BTN_MIN_WIDTH);
+    const rotateBtn = makeButton(
+        BTN_WIDTH, '#00B83F', ICON_FONT, ICON_BTN_MIN_WIDTH
+    );
 
-    // Вертикально теперь оранжевая.
-    const verticalBtn = makeButton(VERTICAL_BTN_WIDTH, '#F28C28', ICON_FONT, ICON_BTN_MIN_WIDTH);
+    const verticalBtn = makeButton(
+        VERTICAL_BTN_WIDTH, '#F28C28', ICON_FONT, ICON_BTN_MIN_WIDTH
+    );
+
     verticalBtn.textContent = LABEL_VERTICAL;
 
     const savedState = localStorage.getItem('rotateBtnState');
@@ -307,109 +348,167 @@
         rotateBtn.dataset.state = 'rotate';
     }
 
-    const BUTTON_OFFSET_X = 182;
-    const BUTTON_OFFSET_Y = -27;
+    let buttonWantedVisible =
+        localStorage.getItem('rotateBtnDisplay') === 'flex';
 
-    let buttonWantedVisible = localStorage.getItem('rotateBtnDisplay') === 'flex';
     let busy = false;
 
-    let buttonHost = null;
-    let buttonLayer = null;
     let buttonGroup = null;
     let buttonRow = null;
 
+    // НОВОЕ РАЗМЕЩЕНИЕ: панель находится непосредственно в BODY
     function ensureButtonHost(canvas) {
-        const host = canvas && canvas.parentElement;
-        if (!host) return null;
-
-        if (host !== buttonHost) {
-            if (buttonLayer && buttonLayer.parentElement) buttonLayer.remove();
-
-            buttonHost = host;
-
-            if (getComputedStyle(buttonHost).position === 'static') {
-                buttonHost.style.position = 'relative';
-            }
-
-            buttonLayer = document.createElement('div');
-            buttonLayer.style.cssText =
-                'position:absolute; left:0; top:0; width:100%; height:100%; ' +
-                'z-index:100; pointer-events:none; overflow:visible;';
-
-            buttonHost.appendChild(buttonLayer);
-
+        if (!buttonGroup) {
             buttonGroup = document.createElement('div');
             buttonGroup.id = 'tm-rotation-ring-group';
-            buttonGroup.style.cssText =
-                'position:absolute; display:none; flex-direction:row; align-items:center; ' +
-                'gap:0; width:max-content; z-index:101; pointer-events:none; padding:0; ' +
-                'border:none; border-radius:12px; background:transparent; ' +
-                'box-sizing:border-box; overflow:visible;';
+
+            buttonGroup.style.cssText = `
+                position:absolute;
+                left:0;
+                top:0;
+                transform:translateX(-50%);
+                z-index:10000;
+                display:none;
+                flex-direction:row;
+                align-items:center;
+                gap:4px;
+                width:max-content;
+                user-select:none;
+                padding:0;
+                border:none;
+                border-radius:0;
+                background:transparent;
+                box-shadow:none;
+                white-space:nowrap;
+                overflow:visible;
+                pointer-events:auto;
+                box-sizing:border-box;
+            `;
 
             buttonRow = document.createElement('div');
-            buttonRow.style.cssText =
-                'display:flex; align-items:center; gap:4px; padding:0; margin:0; pointer-events:none;';
 
-            buttonGroup.appendChild(buttonRow);
-            buttonLayer.appendChild(buttonGroup);
+            buttonRow.style.cssText = `
+                display:flex;
+                align-items:center;
+                gap:4px;
+                padding:0;
+                margin:0;
+                pointer-events:auto;
+            `;
 
             buttonRow.appendChild(rotateBtn);
             buttonRow.appendChild(verticalBtn);
-        } else if (buttonLayer && buttonLayer.parentElement !== buttonHost) {
-            buttonHost.appendChild(buttonLayer);
+
+            buttonGroup.appendChild(buttonRow);
+            document.body.appendChild(buttonGroup);
+        } else if (buttonGroup.parentElement !== document.body) {
+            document.body.appendChild(buttonGroup);
         }
 
-        return buttonHost;
+        return document.body;
     }
 
     function applyButtonVisibility() {
         if (!buttonGroup) return;
+
         buttonGroup.style.display =
             buttonWantedVisible && !panelSuppressed ? 'flex' : 'none';
     }
 
     function syncModalState() {
         const open = isModalOpen();
+
         if (open === panelSuppressed) return;
+
         panelSuppressed = open;
         applyButtonVisibility();
     }
 
-    function updateButtonPosition() {
-        const canvas = document.querySelector('#canvas');
-
-        if (!canvas) {
-            if (buttonGroup) buttonGroup.style.display = 'none';
-            return;
-        }
-
-        const host = ensureButtonHost(canvas);
-        if (!host || !buttonLayer || !buttonGroup) {
-            if (buttonGroup) buttonGroup.style.display = 'none';
-            return;
-        }
-
-        const r = canvas.getBoundingClientRect();
-        const h = host.getBoundingClientRect();
-
-        const left = r.left-h.left-host.clientLeft+host.scrollLeft+BUTTON_OFFSET_X;
-        const top = r.top-h.top-host.clientTop+host.scrollTop+BUTTON_OFFSET_Y;
-
-        buttonGroup.style.left = left + 'px';
-        buttonGroup.style.top = top + 'px';
-
-        applyButtonVisibility();
-
-        if (canvasObserver) canvasObserver.observe(canvas);
+    // Привязка к редактору по принципу мини-панели
+    function getRotationAnchor() {
+        return document.querySelector('#tngx-zp-viewport') ||
+               document.querySelector('svg[width="625"]') ||
+               document.querySelector('#canvas');
     }
 
-    window.addEventListener('scroll', updateButtonPosition, true);
-    window.addEventListener('resize', updateButtonPosition);
+    function updateButtonPosition() {
+        if (!buttonGroup) return;
 
-    const positionObserver = new MutationObserver(updateButtonPosition);
-    positionObserver.observe(document.body, {childList:true, subtree:true});
+        const anchor = getRotationAnchor();
 
-    const canvasObserver = new ResizeObserver(updateButtonPosition);
+        if (!anchor) {
+            buttonGroup.style.visibility = 'hidden';
+            return;
+        }
+
+        const rect = anchor.getBoundingClientRect();
+
+        const GAP = 45.36;
+        const GROUP_HEIGHT = 23;
+        const OFFSET_DOWN = 40;
+
+        const docTop = rect.top + window.scrollY;
+
+        const top = Math.max(
+            docTop - GAP - GROUP_HEIGHT + OFFSET_DOWN,
+            0
+        );
+
+        const pageWidth = document.documentElement.clientWidth;
+
+        // Сдвиг всей панели влево на 5 см (50 px)
+        const baseX = pageWidth / 2 + 283.89 - 143;
+
+        const half = buttonGroup.offsetWidth / 2;
+
+        const maxX = Math.max(
+            half,
+            document.documentElement.scrollWidth - half
+        );
+
+        const x = Math.min(
+            Math.max(baseX, half),
+            maxX
+        );
+
+        buttonGroup.style.left = x + 'px';
+        buttonGroup.style.top = top + 'px';
+        buttonGroup.style.visibility = 'visible';
+
+        applyButtonVisibility();
+    }
+
+    function scheduleButtonUpdate() {
+        updateButtonPosition();
+
+        setTimeout(updateButtonPosition, 50);
+        setTimeout(updateButtonPosition, 200);
+        setTimeout(updateButtonPosition, 400);
+    }
+
+    window.addEventListener('scroll', scheduleButtonUpdate, true);
+    window.addEventListener('resize', scheduleButtonUpdate);
+
+    // Наблюдатель не реагирует на собственные изменения панели
+    const positionObserver = new MutationObserver(mutations => {
+        if (mutations.some(m => !buttonGroup || !buttonGroup.contains(m.target))) {
+            scheduleButtonUpdate();
+        }
+    });
+
+    positionObserver.observe(document.body, {
+        childList:true,
+        subtree:true,
+        attributes:true,
+        attributeFilter:[
+            'class',
+            'style',
+            'width',
+            'height',
+            'viewBox'
+        ]
+    });
+
     const modalObserver = new MutationObserver(syncModalState);
 
     modalObserver.observe(document.body, {
@@ -420,7 +519,7 @@
     });
 
     setInterval(syncModalState, 800);
-    updateButtonPosition();
+    scheduleButtonUpdate();
 
     // Удаление стрелок
     const findRemoveBtn = () =>
@@ -431,63 +530,81 @@
 
     async function removeArrow(arrow) {
         const count = getArrows(0).length;
+
         clickAt(arrow);
         await sleep(150);
 
         const rm = await waitFor(findRemoveBtn, 800);
+
         if (!rm) {
             log('кнопка Remove не найдена');
             return false;
         }
 
         simulateClick(rm);
-        return !!(await waitFor(() => getArrows(0).length < count, 800));
+
+        return !!(await waitFor(
+            () => getArrows(0).length < count,
+            800
+        ));
     }
 
     async function removeOldArrows() {
         for (let i = 0; i < 8; i++) {
             const arrows = getArrows(0);
+
             if (!arrows.length) return true;
 
             if (!(await removeArrow(arrows[0]))) {
                 log('Remove не убрал линию');
                 break;
             }
+
             await sleep(150);
         }
 
         const left = getArrows(0).length;
+
         log('старых стрелок осталось:', left);
+
         return left === 0;
     }
 
     async function drawArrow(x1, y1, x2, y2) {
         const svg = await waitForSvg(8000);
+
         if (!svg) {
             log('drawArrow: нет svg после ожидания');
             return null;
         }
 
         let r = svg.getBoundingClientRect();
-        const midY = r.top+(y1+y2)/2;
+        const midY = r.top + (y1 + y2) / 2;
 
-        if (midY < 40 || midY > window.innerHeight-40) {
-            window.scrollBy(0, midY-window.innerHeight/2);
+        if (midY < 40 || midY > window.innerHeight - 40) {
+            window.scrollBy(0, midY - window.innerHeight / 2);
             await sleep(120);
             r = svg.getBoundingClientRect();
         }
 
         const A = {x:r.left+x1, y:r.top+y1};
         const B = {x:r.left+x2, y:r.top+y2};
+
         const before = new Set(getArrows());
 
         const fire = (type, pt, buttons) => {
             const t = document.elementFromPoint(pt.x, pt.y) || svg;
+
             t.dispatchEvent(new MouseEvent(type, {
-                bubbles:true, cancelable:true, view:window,
-                clientX:pt.x, clientY:pt.y,
-                screenX:pt.x, screenY:pt.y,
-                button:0, buttons
+                bubbles:true,
+                cancelable:true,
+                view:window,
+                clientX:pt.x,
+                clientY:pt.y,
+                screenX:pt.x,
+                screenY:pt.y,
+                button:0,
+                buttons
             }));
         };
 
@@ -495,10 +612,12 @@
 
         try {
             fire('mousedown', A, 1);
+
             const N = 10;
 
             for (let i = 1; i <= N; i++) {
                 await sleep(10);
+
                 fire('mousemove', {
                     x:A.x+(B.x-A.x)*i/N,
                     y:A.y+(B.y-A.y)*i/N
@@ -507,11 +626,15 @@
 
             await sleep(30);
             fire('mouseup', B, 0);
+
         } finally {
             rotateBtn.style.pointerEvents = 'auto';
         }
 
-        const found = await waitFor(() => getArrows().some(p => !before.has(p)), 1500);
+        const found = await waitFor(
+            () => getArrows().some(p => !before.has(p)),
+            1500
+        );
 
         if (!found) {
             log('НОВАЯ СТРЕЛКА НЕ ПОЯВИЛАСЬ: сайт не принял рисование мышью');
@@ -521,8 +644,10 @@
         await sleep(120);
 
         const created = getArrows().filter(p => !before.has(p));
+
         created.sort((a,b) =>
-            b.getBoundingClientRect().width-a.getBoundingClientRect().width
+            b.getBoundingClientRect().width -
+            a.getBoundingClientRect().width
         );
 
         const arrow = created[0];
@@ -539,14 +664,20 @@
         }
 
         const p = {x:nums[0], y:nums[1]};
-        const q = {x:nums[nums.length-2], y:nums[nums.length-1]};
+        const q = {
+            x:nums[nums.length-2],
+            y:nums[nums.length-1]
+        };
+
         const left = p.x <= q.x ? p : q;
         const right = p.x <= q.x ? q : p;
 
         return {
             arrow,
-            sx:left.x, sy:left.y,
-            ex:right.x, ey:right.y
+            sx:left.x,
+            sy:left.y,
+            ex:right.x,
+            ey:right.y
         };
     }
 
@@ -555,8 +686,13 @@
 
     const rot = (p, deg) => {
         const a = deg*Math.PI/180;
-        const c = Math.cos(a), s = Math.sin(a);
-        return {x:p.x*c-p.y*s, y:p.x*s+p.y*c};
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+
+        return {
+            x:p.x*c-p.y*s,
+            y:p.x*s+p.y*c
+        };
     };
 
     function bestRotation(pts) {
@@ -565,13 +701,22 @@
         for (const deg of [pre.cw, -pre.cw]) {
             const r = pts.map(p => rot(p, deg));
             const err = Math.abs(r[0].y-r[1].y);
-            if (!best || err < best.err) best = {deg, r, err};
+
+            if (!best || err < best.err) {
+                best = {deg, r, err};
+            }
         }
+
         return best;
     }
 
     async function fitArrow(x1, y, x2, inset) {
-        let res = await drawArrow(x1-inset.l, y, x2+inset.r, y);
+        let res = await drawArrow(
+            x1-inset.l,
+            y,
+            x2+inset.r,
+            y
+        );
 
         if (!res) {
             log('fitArrow: drawArrow вернул null (нет svg)');
@@ -586,10 +731,12 @@
             const dr = x2-res.ex;
 
             if (!isFinite(dl) || !isFinite(dr)) break;
+
             if (Math.abs(dl) < 1 && Math.abs(dr) < 1) {
                 converged = true;
                 break;
             }
+
             if (attempt === MAX_ATTEMPTS) break;
 
             if (prevRes) {
@@ -601,11 +748,18 @@
             }
 
             prevRes = {sx:res.sx, ex:res.ex, dl, dr};
+
             inset.l = clamp(inset.l+dl, -MAX_INSET, MAX_INSET);
             inset.r = clamp(inset.r+dr, -MAX_INSET, MAX_INSET);
 
             await removeArrow(res.arrow);
-            res = await drawArrow(x1-inset.l, y, x2+inset.r, y);
+
+            res = await drawArrow(
+                x1-inset.l,
+                y,
+                x2+inset.r,
+                y
+            );
 
             if (!res) {
                 log('fitArrow: повторный drawArrow вернул null');
@@ -621,16 +775,19 @@
             log('нет данных до поворота');
             return;
         }
+
         if (!trimInfo || trimInfo.time < pre.time) {
             log('нет ответа кропа');
             return;
         }
+
         if (!trimInfo.srcW || !trimInfo.crop) {
             log('в ответе кропа нет размеров');
             return;
         }
 
         const post = await waitImage();
+
         if (!post || post.w < 50) {
             log('не вижу картинку после кропа');
             return;
@@ -638,6 +795,7 @@
 
         const tl = trimInfo.crop.topLeft;
         const rb = trimInfo.crop.rightBottom;
+
         const cropW = rb.x-tl.x;
         const sX = post.w/cropW;
 
@@ -650,12 +808,15 @@
         }));
 
         const bestA = bestRotation(ptsA);
+
         const a = Math.abs(bestA.deg)*Math.PI/180;
+
         const rw = pre.img.w*Math.cos(a)+pre.img.h*Math.sin(a);
         const rh = pre.img.w*Math.sin(a)+pre.img.h*Math.cos(a);
 
         const kW = trimInfo.srcW/rw;
         const kH = trimInfo.srcH/rh;
+
         const consistentA = Math.abs(kW-kH)/kW <= 0.02;
 
         let P = bestA.r.map(p => ({
@@ -669,10 +830,13 @@
             if (pt && pt.srcW && pt.crop) {
                 const ptl = pt.crop.topLeft;
                 const prb = pt.crop.rightBottom;
+
                 const pcw = prb.x-ptl.x;
                 const pch = prb.y-ptl.y;
 
-                const aspectErr = Math.abs((pcw/pch)/(pre.img.w/pre.img.h)-1);
+                const aspectErr = Math.abs(
+                    (pcw/pch)/(pre.img.w/pre.img.h)-1
+                );
 
                 if (aspectErr < 0.015) {
                     const dispScale = pre.img.w/pcw;
@@ -688,6 +852,7 @@
                         x:post.x+((r.x+trimInfo.srcW/2)-tl.x)*sX,
                         y:post.y+((r.y+trimInfo.srcH/2)-tl.y)*sX
                     }));
+
                 } else {
                     console.warn('[W] модель A не согласуется');
                 }
@@ -696,7 +861,12 @@
 
         const sizeCx = (P[0].x+P[1].x)/2;
         const sizeCy = (P[0].y+P[1].y)/2;
-        const L = Math.hypot(P[1].x-P[0].x, P[1].y-P[0].y);
+
+        const L = Math.hypot(
+            P[1].x-P[0].x,
+            P[1].y-P[0].y
+        );
+
         const x1 = sizeCx-L/2;
         const x2 = sizeCx+L/2;
 
@@ -706,13 +876,16 @@
         await sleep(300);
 
         const svgReady = await waitForSvg(8000);
+
         if (!svgReady) {
             log('SVG не появился после удаления стрелок');
             return;
         }
 
         const inset = loadInset();
+
         let yWidth = post.y+post.h+WIDTH_GAP_BELOW_CROP;
+
         const svgH = svgReady.getBoundingClientRect().height;
 
         if (yWidth > svgH-10) {
@@ -722,12 +895,18 @@
 
         const ySize = sizeCy;
 
-        log(`граница кропа y=${(post.y+post.h).toFixed(1)}; Width (1-я стрелка) y=${yWidth.toFixed(1)}; Size (2-я стрелка) y=${ySize.toFixed(1)}`);
+        log(
+            `граница кропа y=${(post.y+post.h).toFixed(1)}; ` +
+            `Width (1-я стрелка) y=${yWidth.toFixed(1)}; ` +
+            `Size (2-я стрелка) y=${ySize.toFixed(1)}`
+        );
 
         const r1 = await fitArrow(x1, yWidth, x2, inset);
+
         if (r1.converged) saveInset(inset);
 
         const r2 = await fitArrow(x1, ySize, x2, inset);
+
         if (r2.converged) saveInset(inset);
 
         log('Готово: Width под кропом, Size на прежнем месте');
@@ -739,26 +918,37 @@
         if (!svg) return;
 
         if (mode === 'vertical' || rotateBtn.dataset.state === 'rotate') {
-            const paths = svg.querySelectorAll('path[marker-start][marker-end]');
+            const paths = svg.querySelectorAll(
+                'path[marker-start][marker-end]'
+            );
+
             if (paths.length === 0) {
                 console.log('Нет нарисованной линии для определения угла');
                 return;
             }
 
             const lastPath = paths[paths.length-1];
-            const nums = lastPath.getAttribute('d').match(/-?\d+(\.\d+)?/g)?.map(Number);
+
+            const nums = lastPath.getAttribute('d')
+                .match(/-?\d+(\.\d+)?/g)?.map(Number);
+
             if (!nums || nums.length < 4) return;
 
-            const x1 = nums[0], y1 = nums[1];
-            const x2 = nums[nums.length-2], y2 = nums[nums.length-1];
+            const x1 = nums[0];
+            const y1 = nums[1];
+            const x2 = nums[nums.length-2];
+            const y2 = nums[nums.length-1];
 
             const angleRad = Math.atan2(y2-y1, x2-x1);
+
             let lineAngleDeg = angleRad*(180/Math.PI);
 
             if (lineAngleDeg > 90) lineAngleDeg -= 180;
             if (lineAngleDeg < -90) lineAngleDeg += 180;
 
-            let rotationDeg = mode === 'vertical' ? 90-lineAngleDeg : lineAngleDeg;
+            let rotationDeg =
+                mode === 'vertical' ? 90-lineAngleDeg : lineAngleDeg;
+
             if (rotationDeg > 90) rotationDeg -= 180;
             if (rotationDeg < -90) rotationDeg += 180;
 
@@ -782,13 +972,17 @@
                 const btn = document.querySelector(
                     `a.remove-lines-btn[href*="deleteLines('${letter}')"]`
                 );
+
                 if (btn) simulateClick(btn);
             });
 
             await sleep(T.afterRemoveLines);
 
             if (clicksNeeded > 0) {
-                const btnRotateMode = document.querySelector('.tng-rotate-image-icon');
+                const btnRotateMode = document.querySelector(
+                    '.tng-rotate-image-icon'
+                );
+
                 if (btnRotateMode) simulateClick(btnRotateMode);
 
                 await sleep(T.afterRotateMode);
@@ -810,6 +1004,7 @@
                 await sleep(T.afterRotate);
 
                 const btnSaveImg = document.querySelector('.save-img-btn');
+
                 if (btnSaveImg) {
                     autoOkUntil = Date.now()+10000;
                     simulateClick(btnSaveImg);
@@ -817,10 +1012,16 @@
 
                 await sleep(T.afterSave);
 
-                document.querySelectorAll('button, a, input[type="button"]').forEach(btn => {
-                    const text = (btn.value || btn.textContent || '').trim().toUpperCase();
+                document.querySelectorAll(
+                    'button, a, input[type="button"]'
+                ).forEach(btn => {
+                    const text = (
+                        btn.value || btn.textContent || ''
+                    ).trim().toUpperCase();
+
                     if ((text === 'OK' || text === 'ОК') &&
-                        btn.offsetWidth > 0 && btn.offsetHeight > 0) {
+                        btn.offsetWidth > 0 &&
+                        btn.offsetHeight > 0) {
                         simulateClick(btn);
                     }
                 });
@@ -829,35 +1030,48 @@
                 autoOkUntil = 0;
             }
 
-            const btnSimpleEditor = document.getElementById('btn-use-simple-editor');
+            const btnSimpleEditor = document.getElementById(
+                'btn-use-simple-editor'
+            );
+
             if (btnSimpleEditor) {
                 simulateClick(btnSimpleEditor);
                 await sleep(T.simpleEditor);
             }
 
             const btnAutoCrop = await waitFor(() => {
-                const b = document.getElementById('btn-trim-product-image');
+                const b = document.getElementById(
+                    'btn-trim-product-image'
+                );
+
                 return b && b.offsetWidth > 0 && !b.disabled &&
                     !b.classList.contains('disabled') ? b : null;
+
             }, 6000, 50);
 
             if (btnAutoCrop) {
                 simulateClick(btnAutoCrop);
+
                 const got = await waitFor(
                     () => trimInfo && trimInfo.time >= operationTime,
                     T.cropTimeout,
                     50
                 );
+
                 if (got) await sleep(T.cropSettle);
             }
 
-            const btnCustomEditor = document.getElementById('btn-use-custom-editor');
+            const btnCustomEditor = document.getElementById(
+                'btn-use-custom-editor'
+            );
+
             if (btnCustomEditor) {
                 simulateClick(btnCustomEditor);
                 await sleep(T.customEditor);
             }
 
             const btnRuler = document.querySelector('.tng-ruler-icon');
+
             if (btnRuler) {
                 simulateClick(btnRuler);
                 await sleep(T.ruler);
@@ -866,32 +1080,41 @@
             if (mode === 'vertical') {
                 rotateBtn.textContent = LABEL_ROTATE;
                 rotateBtn.dataset.state = 'rotate';
+
                 localStorage.setItem('rotateBtnState', 'rotate');
-                console.log('✅ Вертикальный поворот завершён! Второй этап не требуется.');
+
+                console.log(
+                    '✅ Вертикальный поворот завершён! Второй этап не требуется.'
+                );
+
                 return;
             }
 
             rotateBtn.textContent = LABEL_ARROWS;
             rotateBtn.dataset.state = 'place';
+
             localStorage.setItem('rotateBtnState', 'place');
+
             console.log('✅ Этап 1 завершен!');
+
         } else if (rotateBtn.dataset.state === 'place') {
-            // Запоминаем активный инструмент редактора.
-            const activeTool = document.querySelector('.switch-editor-button.active');
+            const activeTool = document.querySelector(
+                '.switch-editor-button.active'
+            );
+
             const activeIcon = activeTool?.querySelector('i')?.className;
 
             const editorButtons = Array.from(
                 document.querySelectorAll('.switch-editor-button')
             );
 
-            // Находим инструмент линейки.
             const rulerButton = editorButtons.find(btn =>
                 btn.querySelector('i.tng-ruler-icon')
             );
 
             try {
-                // Перед размещением стрелок переключаемся на линейку.
-                if (rulerButton && !rulerButton.classList.contains('active')) {
+                if (rulerButton &&
+                    !rulerButton.classList.contains('active')) {
                     simulateClick(rulerButton);
                     await sleep(T.ruler);
                 }
@@ -902,13 +1125,13 @@
                 console.error('[W] ошибка:', err);
 
             } finally {
-                // Возвращаем инструмент, который был активен до размещения стрелок.
                 if (activeIcon && activeIcon !== 'tng-ruler-icon') {
                     const previousButton = editorButtons.find(btn =>
                         btn.querySelector('i')?.className === activeIcon
                     );
 
-                    if (previousButton && !previousButton.classList.contains('active')) {
+                    if (previousButton &&
+                        !previousButton.classList.contains('active')) {
                         simulateClick(previousButton);
                         await sleep(T.ruler);
                     }
@@ -917,6 +1140,7 @@
 
             rotateBtn.textContent = LABEL_ROTATE;
             rotateBtn.dataset.state = 'rotate';
+
             localStorage.setItem('rotateBtnState', 'rotate');
         }
     }
@@ -924,11 +1148,13 @@
     // Действия кнопок
     rotateBtn.onclick = async () => {
         if (busy) return;
+
         busy = true;
         rotateBtn.classList.add('w-btn-busy');
 
         try {
             await handleClick();
+
         } finally {
             busy = false;
             rotateBtn.classList.remove('w-btn-busy');
@@ -938,13 +1164,16 @@
 
     verticalBtn.onclick = async () => {
         if (busy) return;
+
         busy = true;
         verticalBtn.classList.add('w-btn-busy');
 
         try {
             await handleClick('vertical');
+
         } catch (err) {
             console.error('[W] ошибка вертикального поворота:', err);
+
         } finally {
             busy = false;
             verticalBtn.classList.remove('w-btn-busy');
@@ -952,42 +1181,61 @@
         }
     };
 
-    // F1 — показать/скрыть весь блок.
+    // F1 — показать/скрыть весь блок
     document.addEventListener('keydown', e => {
-        if (e.code !== 'F1' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.code !== 'F1' ||
+            e.altKey ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.shiftKey) return;
 
         const target = e.target;
-        if (target && (target.isContentEditable ||
-            /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+
+        if (target && (
+            target.isContentEditable ||
+            /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
+        )) return;
 
         e.preventDefault();
         e.stopPropagation();
+
         if (e.repeat) return;
 
         buttonWantedVisible = !buttonWantedVisible;
-        localStorage.setItem('rotateBtnDisplay', buttonWantedVisible ? 'flex' : 'none');
+
+        localStorage.setItem(
+            'rotateBtnDisplay',
+            buttonWantedVisible ? 'flex' : 'none'
+        );
+
         applyButtonVisibility();
     }, true);
-
-    updateButtonPosition();
 
     // Панель размеров колец
     const ringCleanNumber = v => String(v).trim().replace(',', '.');
 
     function findCellByText(text) {
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const walker = document.createTreeWalker(
+            document.body,
+            NodeFilter.SHOW_TEXT
+        );
+
         let n;
 
         while ((n = walker.nextNode())) {
             const v = n.nodeValue;
-            if (v.length > 100 || v.trim().toLowerCase() !== text) continue;
+
+            if (v.length > 100 ||
+                v.trim().toLowerCase() !== text) continue;
 
             const el = n.parentElement;
             if (!el) continue;
 
             const cell = el.closest('th, td');
+
             if (cell && !el.closest(RING_UI_SELECTOR)) return cell;
         }
+
         return null;
     }
 
@@ -996,7 +1244,10 @@
             Array.from(list).filter(inp => inp.offsetParent !== null);
 
         const row = labelEl.closest('tr');
-        if (row) return visible(row.querySelectorAll('input.combo-text'));
+
+        if (row) {
+            return visible(row.querySelectorAll('input.combo-text'));
+        }
 
         let inputs = [];
         let parent = labelEl.parentElement;
@@ -1005,26 +1256,36 @@
             inputs = visible(parent.querySelectorAll('input.combo-text'));
             parent = parent.parentElement;
         }
+
         return inputs;
     }
 
     function getCmRowInputs() {
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const walker = document.createTreeWalker(
+            document.body,
+            NodeFilter.SHOW_TEXT
+        );
+
         let n;
         let sawLabel = false;
 
         while ((n = walker.nextNode())) {
             const v = n.nodeValue;
+
             if (v.length > 100) continue;
 
             const t = v.trim().toLowerCase();
+
             if (t !== 'cm' && t !== 'cm.') continue;
 
             const el = n.parentElement;
+
             if (!el || el.closest(RING_UI_SELECTOR)) continue;
 
             sawLabel = true;
+
             const inputs = collectInputs(el);
+
             if (inputs.length >= 3) return {inputs};
         }
 
@@ -1039,6 +1300,7 @@
         if (!input) return;
 
         input.value = value;
+
         const combo = input.closest('.combo');
 
         if (combo) {
@@ -1050,7 +1312,10 @@
         input.dispatchEvent(new Event('change', {bubbles:true}));
 
         input.style.backgroundColor = '#d4edda';
-        setTimeout(() => {input.style.backgroundColor = '';}, 2000);
+
+        setTimeout(() => {
+            input.style.backgroundColor = '';
+        }, 2000);
     }
 
     function fillWidthCm(value) {
@@ -1061,11 +1326,15 @@
             return;
         }
 
-        setEasyUIValue(target.inputs[1], ringCleanNumber(value));
+        setEasyUIValue(
+            target.inputs[1],
+            ringCleanNumber(value)
+        );
+
         console.log('💍 Width (cm) =', value);
     }
 
-    // Две независимые группы размеров. Списки зашиты, редактирование убрано.
+    // Две независимые группы размеров
     const RING_GROUPS = {
         female: {
             sizesKey:RING_SIZES_KEY,
@@ -1077,6 +1346,7 @@
             mainColor:'#D85A91',
             mainBorder:'#B83D72'
         },
+
         male: {
             sizesKey:MALE_RING_SIZES_KEY,
             lastKey:MALE_RING_LAST_SIZE_KEY,
@@ -1100,11 +1370,13 @@
 
         if (sizes.includes(saved)) return saved;
         if (sizes.includes(cfg.defaultLast)) return cfg.defaultLast;
+
         return sizes[0] || '';
     }
 
     function setLastGroupSize(type, size) {
         const cfg = RING_GROUPS[type];
+
         if (size) localStorage.setItem(cfg.lastKey, size);
     }
 
@@ -1118,6 +1390,7 @@
         if (!dropdown) return;
 
         const shouldOpen = dropdown.style.display !== 'flex';
+
         closeRingDropdowns();
 
         if (shouldOpen) dropdown.style.display = 'flex';
@@ -1126,7 +1399,10 @@
     function selectGroupSize(type, size) {
         setLastGroupSize(type, size);
 
-        const mainBtn = document.getElementById('tm-ring-main-' + type);
+        const mainBtn = document.getElementById(
+            'tm-ring-main-' + type
+        );
+
         if (mainBtn) mainBtn.textContent = size;
 
         fillWidthCm(size);
@@ -1135,9 +1411,11 @@
 
     function makeRingBtn(text, title, bg, border) {
         const btn = document.createElement('button');
+
         btn.type = 'button';
         btn.textContent = text;
         btn.title = title;
+
         btn.classList.add('w-style-btn');
 
         btn.style.cssText = `
@@ -1173,9 +1451,10 @@
         const sizes = getGroupSizes(type);
         const lastSize = getLastGroupSize(type);
 
-        // Отдельная обёртка нужна, чтобы каждый список открывался над своей кнопкой.
         const group = document.createElement('div');
+
         group.className = 'tm-ring-size-group';
+
         group.style.cssText = `
             position:relative;
             display:flex;
@@ -1203,22 +1482,24 @@
             if (e.detail > 1) return;
 
             const selected = getLastGroupSize(type);
+
             if (selected) selectGroupSize(type, selected);
         });
 
         mainBtn.addEventListener('contextmenu', e => {
             e.preventDefault();
             e.stopPropagation();
+
             toggleRingDropdown(dropdown);
         });
 
         group.appendChild(mainBtn);
 
         const dropdown = document.createElement('div');
+
         dropdown.className = 'tm-ring-dropdown';
         dropdown.id = 'tm-ring-dropdown-' + type;
 
-        // Список открывается ВВЕРХ: bottom:27px прижимает его над кнопкой.
         dropdown.style.cssText = `
             position:absolute;
             display:none;
@@ -1252,6 +1533,7 @@
             item.addEventListener('click', e => {
                 e.preventDefault();
                 e.stopPropagation();
+
                 selectGroupSize(type, size);
             });
 
@@ -1265,39 +1547,46 @@
 
     function renderRingButtons() {
         const container = document.getElementById('tm-ring-panel');
+
         if (!container) return;
 
         container.innerHTML = '';
 
-        // Сначала женская розовая группа.
         container.appendChild(createRingGroup('female'));
-
-        // Сразу справа от неё — мужская голубая группа.
         container.appendChild(createRingGroup('male'));
     }
 
     document.addEventListener('mousedown', e => {
         const panel = document.getElementById('tm-ring-panel');
-        if (panel && !panel.contains(e.target)) closeRingDropdowns();
+
+        if (panel && !panel.contains(e.target)) {
+            closeRingDropdowns();
+        }
     });
 
     document.addEventListener('contextmenu', e => {
-        if (e.target instanceof Element && e.target.closest('#tm-ring-panel')) {
+        if (e.target instanceof Element &&
+            e.target.closest('#tm-ring-panel')) {
             e.preventDefault();
         }
     });
 
-    // Создание панели размеров внутри общего блока.
+    // Создание панели размеров внутри общего BODY-блока
     function createRingPanel() {
         const canvas = document.querySelector('#canvas');
+
         if (!canvas) return false;
 
         ensureButtonHost(canvas);
+
         if (!buttonGroup) return false;
 
         let container = document.getElementById('tm-ring-panel');
 
-        if (container && container.parentElement === buttonGroup) return true;
+        if (container && container.parentElement === buttonGroup) {
+            return true;
+        }
+
         if (container) container.remove();
 
         container = document.createElement('div');
@@ -1325,23 +1614,29 @@
         `;
 
         buttonGroup.appendChild(container);
+
         renderRingButtons();
+
+        scheduleButtonUpdate();
 
         return true;
     }
 
+    // Запуск создания панели
     setTimeout(() => {
         let tries = 0;
 
         (function tryCreate() {
             if (createRingPanel() || ++tries > 15) return;
+
             setTimeout(tryCreate, 1000);
         })();
 
         setInterval(() => {
             createRingPanel();
-            updateButtonPosition();
+            scheduleButtonUpdate();
         }, 800);
+
     }, 2000);
 
 })();
