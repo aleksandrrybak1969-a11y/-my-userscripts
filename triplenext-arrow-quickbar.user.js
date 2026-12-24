@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.8.2
+// @version      1.8.10
 // @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по F4; CS→S, SM красным)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
@@ -90,16 +90,16 @@
     let latestArrows = [];
 
     const BUTTON_DEFS = [
+        { key: 'D',   label: 'D',   title: 'Depth',                                  cls: '' },
         { key: 'W',   label: 'W',   title: 'Width',                                  cls: '' },
         { key: 'H',   label: 'H',   title: 'Height',                                 cls: '' },
-        { key: 'D',   label: 'D',   title: 'Depth',                                  cls: '' },
-        { key: 'FS',  label: 'FS',  title: 'Fixed Size',                             cls: '' },
-        { key: 'CS',  label: 'S',   title: 'Custom Size',                            cls: '' },
+        { key: 'DUP', label: 'Dup', title: 'Duplicate line',                         cls: 'tm-qb-dup' },
+        { key: 'CS',  label: 'S',   title: 'Custom Size',                            cls: 'tm-qb-cs' },
+        { key: 'FS',  label: 'F',   title: 'Fixed Size',                             cls: 'tm-qb-fs' },
+        { key: 'AR',  label: 'A',   title: 'AR Position',                            cls: '' },
+        { key: 'SM',  label: 'M',   title: 'Is scaling measure (автоперенос галочки)', cls: 'tm-qb-sm' },
         { key: 'P',   label: 'P',   title: 'Position',                               cls: '' },
-        { key: 'AR',  label: 'AR',  title: 'AR Position',                            cls: '' },
-        { key: 'SM',  label: 'SM',  title: 'Is scaling measure (автоперенос галочки)', cls: 'tm-qb-sm' },
-        { key: 'DUP', label: 'Dup', title: 'Duplicate line',                         cls: 'tm-qb-purple' },
-        { key: 'SL',  label: 'SL',  title: 'Scale line',                             cls: 'tm-qb-purple' },
+        { key: 'SL',  label: 'SL',  title: 'Scale line',                             cls: '' },
         { key: 'RM',  label: '✕',   title: 'Remove',                                 cls: 'tm-qb-danger' },
     ];
 
@@ -218,7 +218,7 @@
                 padding: 0 3px;
                 border: 1px solid rgba(255, 255, 255, 0.22);
                 border-radius: 3px;
-                background: rgba(50, 54, 64, 0.78);
+                background: #000000;
                 color: #f8fafc;
                 font-size: 9.5px;
                 font-weight: 700;
@@ -228,31 +228,30 @@
                 margin: 0;
                 outline: none;
             }
-            .tm-qb-btn:hover {
-                border-color: #ffffff;
-                filter: brightness(1.18);
+            /* S — зелёный фон (непрозрачный, чтобы яркость не зависела от фона панели) */
+            .tm-qb-btn.tm-qb-cs {
+                background: rgb(22, 163, 74);
+                border-color: rgb(134, 239, 172);
+                color: #ffffff;
             }
-            .tm-qb-btn.tm-qb-purple {
-                background: rgba(124, 58, 237, 0.76);
-                border-color: rgba(196, 181, 253, 0.45);
+            /* F — оранжевый шрифт */
+            .tm-qb-btn.tm-qb-fs {
+                color: #fb923c !important;
             }
+            /* M (SM) — красный шрифт всегда, фон чёрный */
+            .tm-qb-btn.tm-qb-sm {
+                background: #000000;
+                color: #ff4d4d !important;
+            }
+            /* Dup — белый тонкий ободок (только рамка, без внутренней тени) */
+            .tm-qb-btn.tm-qb-dup {
+                border-color: rgb(255, 255, 255);
+                box-shadow: none;
+            }
+            /* ✕ (RM) — красный фон */
             .tm-qb-btn.tm-qb-danger {
                 background: rgba(210, 38, 38, 0.82);
                 border-color: rgba(252, 165, 165, 0.45);
-            }
-            .tm-qb-btn.tm-qb-active {
-                background: rgba(37, 99, 235, 0.94);
-                border-color: #93c5fd;
-                color: #ffffff;
-            }
-            /* SM — красный шрифт всегда */
-            .tm-qb-btn.tm-qb-sm {
-                color: #ff4d4d !important;
-            }
-            .tm-qb-btn.tm-qb-sm.tm-qb-active {
-                background: rgba(14, 165, 233, 0.95);
-                border-color: #bae6fd;
-                color: #ff4d4d !important;
             }
             .tm-qb-btn.tm-qb-has-badge {
                 border-color: #fca5a5;
@@ -2085,17 +2084,12 @@
             el.classList.toggle('tm-qb-vert', !arrow.isHorizontal);
             el.classList.remove('tm-qb-flip');
 
-            for (const tKey of ['W', 'H', 'D', 'FS', 'CS', 'P', 'AR']) {
-                buttons[tKey].classList.toggle('tm-qb-active', arrow.typeKey === tKey);
-            }
-
             const cached = arrowStateCache.get(arrow.key);
-            buttons.SM.classList.toggle('tm-qb-active', !!(cached && cached.isScaling));
             buttons.SL.classList.toggle('tm-qb-has-badge', !!arrow.hasSlBadge);
             buttons.SL.classList.toggle('tm-qb-dim', !!(cached && cached.slDisabled));
 
             const csHidden = !!(cached && cached.csHidden);
-            buttons.CS.classList.toggle('tm-qb-dim', csHidden);
+            buttons.CS.classList.remove('tm-qb-dim');
             buttons.CS.title = csHidden ? 'Custom Size (скрыта для этой стрелки)' : 'Custom Size';
 
             let box;
