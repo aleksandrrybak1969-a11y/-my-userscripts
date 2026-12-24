@@ -1,8 +1,8 @@
 
 // ==UserScript==
-// @name         TNG Admin поворот колец 
+// @name         поворот колец + кнопки размеров 
 // @namespace    http://tampermonkey.net/
-// @version      51.1
+// @version      51.2
 // @description  Поворот/стрелки/вертикально + женские и мужские размеры колец. F1 — показать/скрыть весь блок.
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
