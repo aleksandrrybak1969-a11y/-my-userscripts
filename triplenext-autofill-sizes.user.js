@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         автозаполнение размеров
 // @namespace    http://tampermonkey.net/
-// @version      3.90.0
+// @version      3.90.1
 // @description  Автозаполнение размеров, передача между вкладками, перестановка и деление на 10
 // @match        *://*/*
 // @grant        GM_setValue
