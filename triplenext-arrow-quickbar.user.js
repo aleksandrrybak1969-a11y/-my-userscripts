@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.8.10
+// @version      1.8.11
 // @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по F4; CS→S, SM красным)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
