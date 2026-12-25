@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         поворот колец + кнопки размеров
 // @namespace    http://tampermonkey.net/
-// @version      52.8
+// @version      52.9
 // @description  Поворот/стрелки/вертикально + женские и мужские размеры колец. F1 — показать/скрыть весь блок.
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
