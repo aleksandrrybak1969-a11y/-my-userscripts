@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         кнопка блокировки + панель виджета
+// @name         Блокировка  Additional Properties + панель виджета
 // @namespace    http://tampermonkey.net/
-// @version      3.5
+// @version      3.6
 // @description  Перетаскиваемые диалоги + блокировка кнопки Additional Properties (кнопка inline перед якорем)
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
