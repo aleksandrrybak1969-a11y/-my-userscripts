@@ -1,8 +1,7 @@
-
 // ==UserScript==
-// @name         поворот колец + кнопки размеров 
+// @name         поворот колец + кнопки размеров
 // @namespace    http://tampermonkey.net/
-// @version      51.2
+// @version      52.8
 // @description  Поворот/стрелки/вертикально + женские и мужские размеры колец. F1 — показать/скрыть весь блок.
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
@@ -20,7 +19,7 @@
     const BTN_WIDTH = 'auto';
     const BTN_HEIGHT = 22;
     const BTN_OPACITY = 1;
-    const BTN_FONT = 'bold 8px Arial, sans-serif';
+    const BTN_FONT = 'bold 10px Arial, sans-serif';
     const ICON_FONT = 'bold 14px Arial, sans-serif';
     const ICON_BTN_MIN_WIDTH = '22px';
 
@@ -298,7 +297,7 @@
         .w-style-btn {
             border-radius:10px !important;
             box-shadow:none !important;
-            transition:filter 0.2s ease !important;
+            transition:filter 0.2s ease, box-shadow 0.18s ease, transform 0.08s ease !important;
         }
 
         .w-style-btn:hover {
@@ -308,22 +307,60 @@
         .w-style-btn:active {
             filter:brightness(0.95);
         }
+
+        /* Подпрыгивание для всех кнопок (без свечения) */
+        .tm-ring-btn {
+            border: 2px solid #00B83F !important;
+            outline: none !important;
+            border-radius: 10px !important;
+            transition: background 0.18s ease,
+                        box-shadow 0.18s ease,
+                        transform 0.08s ease,
+                        filter 0.2s ease !important;
+        }
+
+        .tm-ring-btn:hover {
+            border: 2px solid #00B83F !important;
+            outline: none !important;
+            transform: translateY(-1px);
+            filter: brightness(1.15);
+        }
+
+        .tm-ring-btn:active {
+            border: 2px solid #00B83F !important;
+            transform: translateY(0);
+            filter: brightness(0.95);
+        }
+
+        .tm-ring-btn:focus,
+        .tm-ring-btn:focus-visible {
+            border: 2px solid #00B83F !important;
+            outline: none !important;
+        }
+
+        #tm-rotation-ring-group,
+        #tm-ring-panel,
+        .tm-ring-dropdown,
+        .tm-ring-size-group {
+            border: none !important;
+            outline: none !important;
+        }
     `;
 
     document.head.appendChild(styleEl);
 
     function makeButton(width, background, font, minWidth) {
         const btn = document.createElement('div');
-        btn.classList.add('w-style-btn');
+        btn.classList.add('w-style-btn', 'tm-ring-btn');
 
         btn.style.cssText =
             'position:relative; z-index:2; flex:0 0 auto; width:auto; min-width:' +
             (minWidth || '0') + '; height:' +
             BTN_HEIGHT + 'px; display:inline-flex; align-items:center; justify-content:center; ' +
-            'padding:0 4px; background-color:' + background + '; border-radius:10px; cursor:pointer; ' +
-            'border:1px solid ' + background + '; box-sizing:border-box; opacity:' + BTN_OPACITY + '; ' +
+            'padding:0 8px; background-color:' + background + '; border-radius:10px; cursor:pointer; ' +
+            'border:2px solid #00B83F; box-sizing:border-box; opacity:' + BTN_OPACITY + '; ' +
             'color:white; font:' + (font || BTN_FONT) + '; white-space:nowrap; user-select:none; ' +
-            'pointer-events:auto; box-shadow:none; transition:filter 0.2s ease;';
+            'pointer-events:auto; box-shadow:none; transition:filter 0.2s ease, box-shadow 0.18s ease, transform 0.08s ease; line-height:22px;';
 
         return btn;
     }
@@ -356,7 +393,7 @@
     let buttonGroup = null;
     let buttonRow = null;
 
-    // НОВОЕ РАЗМЕЩЕНИЕ: панель находится непосредственно в BODY
+    // Размещение панели в BODY — по принципу мини-панели (z-index:10)
     function ensureButtonHost(canvas) {
         if (!buttonGroup) {
             buttonGroup = document.createElement('div');
@@ -367,14 +404,14 @@
                 left:0;
                 top:0;
                 transform:translateX(-50%);
-                z-index:10000;
+                z-index:10;
                 display:none;
                 flex-direction:row;
                 align-items:center;
                 gap:4px;
                 width:max-content;
                 user-select:none;
-                padding:0;
+                padding:4px 0;
                 border:none;
                 border-radius:0;
                 background:transparent;
@@ -445,7 +482,10 @@
 
         const GAP = 45.36;
         const GROUP_HEIGHT = 23;
-        const OFFSET_DOWN = 40;
+        const OFFSET_DOWN = 36;
+
+        const SHIFT_RIGHT_MM = 5.5;
+        const PX_PER_MM = 3.78; // 96 dpi / 25.4
 
         const docTop = rect.top + window.scrollY;
 
@@ -456,8 +496,10 @@
 
         const pageWidth = document.documentElement.clientWidth;
 
-        // Сдвиг всей панели влево на 5 см (50 px)
-        const baseX = pageWidth / 2 + 283.89 - 143;
+        // Мини-панель стоит на pageWidth/2 + 283.89 (3 кнопки по ~46px + gap).
+        // Нашу группу ставим левее неё с зазором 8px + сдвиг 5.5 мм вправо.
+        const MINI_PANEL_WIDTH = 3 * 42 + 2 * 4 + 12;
+        const baseX = pageWidth / 2 + 283.89 - MINI_PANEL_WIDTH - 8 + SHIFT_RIGHT_MM * PX_PER_MM;
 
         const half = buttonGroup.offsetWidth / 2;
 
@@ -489,11 +531,17 @@
     window.addEventListener('scroll', scheduleButtonUpdate, true);
     window.addEventListener('resize', scheduleButtonUpdate);
 
-    // Наблюдатель не реагирует на собственные изменения панели
+    // Наблюдатель не реагирует на собственные изменения панели и на мини-панель
     const positionObserver = new MutationObserver(mutations => {
-        if (mutations.some(m => !buttonGroup || !buttonGroup.contains(m.target))) {
-            scheduleButtonUpdate();
-        }
+        const mini = document.getElementById('copyToolbarGroup');
+
+        const relevant = mutations.some(m => {
+            if (buttonGroup && buttonGroup.contains(m.target)) return false;
+            if (mini && mini.contains(m.target)) return false;
+            return true;
+        });
+
+        if (relevant) scheduleButtonUpdate();
     });
 
     positionObserver.observe(document.body, {
@@ -1416,7 +1464,7 @@
         btn.textContent = text;
         btn.title = title;
 
-        btn.classList.add('w-style-btn');
+        btn.classList.add('w-style-btn', 'tm-ring-btn');
 
         btn.style.cssText = `
             width:auto;
@@ -1427,7 +1475,7 @@
             margin:0;
             background:${bg};
             color:#ffffff;
-            border:1px solid ${border};
+            border:2px solid #00B83F;
             border-radius:10px;
             font-size:10px;
             font-weight:bold;
@@ -1440,7 +1488,7 @@
             vertical-align:middle;
             white-space:nowrap;
             box-shadow:none;
-            transition:filter 0.2s ease;
+            transition:filter 0.2s ease, box-shadow 0.18s ease, transform 0.08s ease;
         `;
 
         return btn;
@@ -1460,7 +1508,7 @@
             display:flex;
             flex-direction:row;
             align-items:center;
-            gap:3px;
+            gap:4px;
             width:max-content;
             height:22px;
             overflow:visible;
@@ -1505,7 +1553,7 @@
             display:none;
             flex-direction:column;
             align-items:stretch;
-            gap:3px;
+            gap:4px;
             left:0;
             bottom:27px;
             min-width:58px;
@@ -1516,7 +1564,7 @@
             border:1px solid #666;
             border-radius:9px;
             box-shadow:0 3px 10px rgba(0,0,0,0.35);
-            z-index:10000;
+            z-index:50;
             box-sizing:border-box;
         `;
 
@@ -1600,9 +1648,8 @@
             gap:4px;
             width:max-content;
             height:22px;
-            margin:0 0 0 3.75px;
+            margin:0;
             padding:0;
-            z-index:102;
             border:none;
             border-radius:12px;
             overflow:visible;
