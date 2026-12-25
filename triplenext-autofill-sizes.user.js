@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         автозаполнение размеров
 // @namespace    http://tampermonkey.net/
-// @version      3.90.1
+// @version      3.94.0
 // @description  Автозаполнение размеров, передача между вкладками, перестановка и деление на 10
 // @match        *://*/*
 // @grant        GM_setValue
@@ -44,6 +44,42 @@
         '.panel.window',
         '.window'
     ].join(',');
+
+    // Стиль кнопок — как у кнопок поворота колец и мини-панели
+    // (без свечения, только подпрыгивание)
+    const styleEl = document.createElement('style');
+    styleEl.textContent = `
+        .tm-fill-btn {
+            border: 2px solid #00B83F !important;
+            outline: none !important;
+            border-radius: 10px !important;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.18) !important;
+            transition: background 0.18s ease,
+                        box-shadow 0.18s ease,
+                        transform 0.08s ease,
+                        filter 0.2s ease !important;
+        }
+
+        .tm-fill-btn:hover {
+            border: 2px solid #00B83F !important;
+            outline: none !important;
+            transform: translateY(-1px);
+            filter: brightness(1.15);
+        }
+
+        .tm-fill-btn:active {
+            border: 2px solid #00B83F !important;
+            transform: translateY(0);
+            filter: brightness(0.95);
+        }
+
+        .tm-fill-btn:focus,
+        .tm-fill-btn:focus-visible {
+            border: 2px solid #00B83F !important;
+            outline: none !important;
+        }
+    `;
+    document.head.appendChild(styleEl);
 
     // ============================================================
     // ИЗВЛЕЧЕНИЕ ЧИСЕЛ
@@ -1042,32 +1078,27 @@ function createButton(id, text, color, title, action) {
     button.textContent = text;
     button.title = title;
 
+    button.classList.add('tm-fill-btn');
+
     button.style.cssText = `
         height:22px;
         min-width:38px;
         padding:0 10px;
         background:${color};
         color:#fff;
-        border:1px solid ${color};
-        border-radius:12px;
-        font-size:12px;
+        border:2px solid #00B83F;
+        border-radius:10px;
+        font-size:10px;
         font-weight:bold;
+        font-family:Arial,sans-serif;
         cursor:pointer;
         line-height:22px;
         box-sizing:border-box;
         display:inline-flex;
         align-items:center;
         justify-content:center;
-        transition:filter .2s ease;
+        transition:filter 0.2s ease, box-shadow 0.18s ease, transform 0.08s ease;
     `;
-
-    button.addEventListener('mouseenter', () => {
-        button.style.filter = 'brightness(1.15)';
-    });
-
-    button.addEventListener('mouseleave', () => {
-        button.style.filter = 'none';
-    });
 
     if (action === 'divide') {
         // Одинарный клик — разделить размеры на 10
@@ -1158,7 +1189,7 @@ function createTopPanel() {
     const div10 = createButton(
         'tm-div10-btn',
         '÷10',
-        '#6c757d',
+        '#3498DB',
         'Разделить размеры в сантиметрах на 10',
         'divide'
     );
