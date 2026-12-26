@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Блокировка Additional Properties + Source Url в шапке + панель виджета
+// @name         Блокировка Additional Properties + дубль Source Url  + панель виджета
 // @namespace    http://tampermonkey.net/
 // @version      6
 // @description  Перетаскиваемые диалоги + блокировка Additional Properties + кнопка Source Url в шапке (сдвиг 302px, внизу)
