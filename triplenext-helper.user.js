@@ -2,7 +2,7 @@
 // @name         поворот + кнопки размеров колец
 // @namespace    http://tampermonkey.net/
 // @version      59
-// @description  Поворот/стрелки/вертикально + женские, мужские и унисекс размеры колец. F1 — показать/скрыть весь блок.
+// @description  Поворот/стрелки/вертикально + женские, мужские и унисекс размеры колец. F1 — показать/скрыть весь блок. Проверка соответствия размера и тега.
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @grant        none
@@ -346,6 +346,13 @@
             border: none !important;
             outline: none !important;
         }
+
+        .tm-cm-mismatch {
+            background-color: #ff2d2d !important;
+            color: #ffffff !important;
+            outline: 2px solid #b71c1c !important;
+            outline-offset: 1px !important;
+        }
     `;
 
     document.head.appendChild(styleEl);
@@ -485,7 +492,7 @@
         const GROUP_HEIGHT = 23;
         const OFFSET_DOWN = 36;
 
-        const SHIFT_RIGHT_MM = 12.5;
+        const SHIFT_RIGHT_MM = 15.5;
         const PX_PER_MM = 3.78; // 96 dpi / 25.4
 
         const docTop = rect.top + window.scrollY;
@@ -498,7 +505,7 @@
         const pageWidth = document.documentElement.clientWidth;
 
         // Мини-панель стоит на pageWidth/2 + 283.89 (3 кнопки по ~46px + gap).
-        // Нашу группу ставим левее неё с зазором 8px + сдвиг 5.5 мм вправо.
+        // Нашу группу ставим левее неё с зазором 8px + сдвиг 15.5 мм вправо.
         const MINI_PANEL_WIDTH = 3 * 42 + 2 * 4 + 12;
         const baseX = pageWidth / 2 + 283.89 - MINI_PANEL_WIDTH - 8 + SHIFT_RIGHT_MM * PX_PER_MM;
 
@@ -1440,6 +1447,85 @@
         }
     }
 
+    // Текущий отмеченный гендер-тег
+    function getCheckedGender() {
+        const maleCb = findGenderCheckbox('Male');
+        const femaleCb = findGenderCheckbox('Female');
+        const unisexCb = findGenderCheckbox('Unisex');
+
+        if (femaleCb && femaleCb.checked) return 'female';
+        if (maleCb && maleCb.checked) return 'male';
+        if (unisexCb && unisexCb.checked) return 'unisex';
+
+        return null;
+    }
+
+    function getCurrentCmInput() {
+        const target = getCmRowInputs();
+        if (target.error) return null;
+        return target.inputs[1] || null;
+    }
+
+    function getCurrentCmValue() {
+        const inp = getCurrentCmInput();
+        if (!inp) return null;
+        return ringCleanNumber(inp.value);
+    }
+
+    function genderName(g) {
+        return g === 'female' ? 'Female'
+             : g === 'male' ? 'Male'
+             : g === 'unisex' ? 'Unisex'
+             : '—';
+    }
+
+    function setCmMismatch(on) {
+        const inp = getCurrentCmInput();
+        if (!inp) return;
+
+        if (on) {
+            inp.classList.add('tm-cm-mismatch');
+        } else {
+            inp.classList.remove('tm-cm-mismatch');
+        }
+    }
+
+    function checkPageGenderMatch() {
+        const inp = getCurrentCmInput();
+        const cm = getCurrentCmValue();
+
+        if (!inp || !cm) {
+            setCmMismatch(false);
+            return;
+        }
+
+        const isFemaleSize = RING_DEFAULT_SIZES.includes(cm);
+        const isMaleSize = MALE_RING_DEFAULT_SIZES.includes(cm);
+
+        if (!isFemaleSize && !isMaleSize) {
+            setCmMismatch(false);
+            return;
+        }
+
+        const actual = getCheckedGender();
+
+        if (isFemaleSize) {
+            if (actual !== 'female') {
+                setCmMismatch(true);
+                log('несовпадение: размер', cm, 'женский, тег', genderName(actual));
+                return;
+            }
+        } else if (isMaleSize) {
+            if (actual !== 'male' && actual !== 'unisex') {
+                setCmMismatch(true);
+                log('несовпадение: размер', cm, 'мужской, тег', genderName(actual));
+                return;
+            }
+        }
+
+        setCmMismatch(false);
+    }
+
     // Три независимые группы размеров
     const RING_GROUPS = {
         female: {
@@ -1527,6 +1613,9 @@
 
         fillWidthCm(size);
         setGender(RING_GROUPS[type].gender);
+
+        setTimeout(checkPageGenderMatch, 250);
+
         closeRingDropdowns();
     }
 
@@ -1757,6 +1846,10 @@
             createRingPanel();
             scheduleButtonUpdate();
         }, 800);
+
+        // Проверка соответствия размера и тега (ярко-красная заливка cm)
+        setTimeout(checkPageGenderMatch, 3000);
+        setInterval(checkPageGenderMatch, 1000);
 
     }, 2000);
 
