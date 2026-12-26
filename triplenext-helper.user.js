@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         поворот + кнопки размеров колец
 // @namespace    http://tampermonkey.net/
-// @version      53
-// @description  Поворот/стрелки/вертикально + женские и мужские размеры колец. F1 — показать/скрыть весь блок.
+// @version      58
+// @description  Поворот/стрелки/вертикально + женские, мужские и унисекс размеры колец. F1 — показать/скрыть весь блок.
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @grant        none
@@ -34,6 +34,7 @@
     const RING_LAST_SIZE_KEY = 'tm-ring-last-size-v1';
     const MALE_RING_SIZES_KEY = 'tm-male-ring-sizes-v1';
     const MALE_RING_LAST_SIZE_KEY = 'tm-male-ring-last-size-v1';
+    const UNISEX_RING_LAST_SIZE_KEY = 'tm-unisex-last-size-v1';
 
     const RING_DEFAULT_SIZES = ['1.735', '1.732', '1.651', '1.692'];
     const MALE_RING_DEFAULT_SIZES = ['1.984', '1.976', '1.956', '1.889'];
@@ -1382,7 +1383,64 @@
         console.log('💍 Width (cm) =', value);
     }
 
-    // Две независимые группы размеров
+    // Гендер: находит чекбокс тега по тексту (Female / Male / Unisex) рядом с ним
+    function findGenderCheckbox(labelText) {
+        const re = new RegExp('^' + labelText + '$', 'i');
+
+        const boxes = document.querySelectorAll(
+            'input.tagCheckbox[name="SelectedTags"]'
+        );
+
+        for (const cb of boxes) {
+            const td = cb.closest('td');
+            if (td && re.test(td.textContent.trim())) return cb;
+
+            const next = cb.nextSibling;
+            if (next && re.test(String(next.textContent || '').trim())) return cb;
+
+            const label = cb.closest('label');
+            if (label && re.test(label.textContent.trim())) return cb;
+        }
+
+        return null;
+    }
+
+    function setCheckbox(cb, checked) {
+        if (!cb) return;
+        if (cb.checked === checked) return;
+
+        // Сайт слушает click — используем его.
+        // click() сам переключит checked и вызовет change.
+        cb.click();
+
+        // Если после click состояние не совпало с желаемым — пробуем ещё раз.
+        if (cb.checked !== checked) {
+            cb.click();
+        }
+    }
+
+    // Ставит теги: female → Female; male → Male; unisex → Unisex
+    function setGender(gender) {
+        const maleCb = findGenderCheckbox('Male');
+        const femaleCb = findGenderCheckbox('Female');
+        const unisexCb = findGenderCheckbox('Unisex');
+
+        if (gender === 'male') {
+            setCheckbox(femaleCb, false);
+            setCheckbox(unisexCb, false);
+            setCheckbox(maleCb, true);
+        } else if (gender === 'unisex') {
+            setCheckbox(femaleCb, false);
+            setCheckbox(maleCb, false);
+            setCheckbox(unisexCb, true);
+        } else {
+            setCheckbox(maleCb, false);
+            setCheckbox(unisexCb, false);
+            setCheckbox(femaleCb, true);
+        }
+    }
+
+    // Три независимые группы размеров
     const RING_GROUPS = {
         female: {
             sizesKey:RING_SIZES_KEY,
@@ -1392,7 +1450,8 @@
             label:'Женские размеры',
             buttonLabel:'ЖЕН',
             mainColor:'#D85A91',
-            mainBorder:'#B83D72'
+            mainBorder:'#B83D72',
+            gender:'female'
         },
 
         male: {
@@ -1403,7 +1462,20 @@
             label:'Мужские размеры',
             buttonLabel:'МУЖ',
             mainColor:'#3498DB',
-            mainBorder:'#2475AD'
+            mainBorder:'#2475AD',
+            gender:'male'
+        },
+
+        unisex: {
+            sizesKey:MALE_RING_SIZES_KEY,
+            lastKey:UNISEX_RING_LAST_SIZE_KEY,
+            defaults:MALE_RING_DEFAULT_SIZES,
+            defaultLast:'1.984',
+            label:'Унисекс (мужские размеры)',
+            buttonLabel:'УНИ',
+            mainColor:'#27AE60',
+            mainBorder:'#1E8449',
+            gender:'unisex'
         }
     };
 
@@ -1454,6 +1526,7 @@
         if (mainBtn) mainBtn.textContent = size;
 
         fillWidthCm(size);
+        setGender(RING_GROUPS[type].gender);
         closeRingDropdowns();
     }
 
@@ -1602,6 +1675,7 @@
 
         container.appendChild(createRingGroup('female'));
         container.appendChild(createRingGroup('male'));
+        container.appendChild(createRingGroup('unisex'));
     }
 
     document.addEventListener('mousedown', e => {
