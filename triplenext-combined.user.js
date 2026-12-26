@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         кнопка блок Additional Properties + дубль Source Url  + панель виджета
+// @name         Авто-блокировка Additional Properties + дубль Source Url  + панель виджета
 // @namespace    http://tampermonkey.net/
-// @version      6.2
-// @description  Перетаскиваемые диалоги + блокировка Additional Properties + кнопка Source Url в шапке (сдвиг 302px, внизу)
+// @version      6.3
+// @description  Перетаскиваемые диалоги + блокировка Additional Properties + кнопка Source Url рядом с блокировкой
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -45,10 +45,11 @@
 
         #tm-source-url-btn {
             display: inline-block;
-            margin-right: 302px;   /* возвращено к 302px — панель не распирает */
-            margin-top: 18px;      /* опускаем к нижнему краю синей панели */
-            padding: 4px 10px;
-            font: 13px/1.2 sans-serif;
+            margin-left: 7mm;      /* отступ от 🔒 вправо */
+            margin-right: 0;
+            margin-top: 0;
+            padding: 1px 6px;      /* компактнее, как 🔒 */
+            font: 11px/1.1 sans-serif;
             border-radius: 3px;
             cursor: pointer;
             user-select: none;
@@ -325,7 +326,7 @@
     }
 
     /* ============================================================
-     *  ЧАСТЬ 3. Source Url — кнопка в шапке (потоковая вставка)
+     *  ЧАСТЬ 3. Source Url — кнопка рядом с блокировкой
      * ============================================================ */
 
     function findSourceLink() {
@@ -361,16 +362,17 @@
             });
         }
 
-        const collapse = document.querySelector('.navbar .nav-collapse, .nav-collapse');
-        if (!collapse) return;
+        // Вставляем справа от 🔒 в той же строке.
+        // Если 🔒 ещё нет — перед #additionalPropertiesBtn (🔒 потом встанет левее).
+        const blockBtn = document.getElementById('tm-block-toggle');
+        const anchor = blockBtn || document.querySelector(BTN_SEL);
 
-        const pullRight = collapse.querySelector('ul.nav.pull-right');
-        if (pullRight && pullRight.parentElement === collapse) {
-            collapse.insertBefore(link, pullRight);
-        } else if (pullRight) {
-            pullRight.parentElement.insertBefore(link, pullRight);
+        if (!anchor || !anchor.parentElement) return;
+
+        if (blockBtn && blockBtn.parentElement === anchor.parentElement) {
+            anchor.parentElement.insertBefore(link, blockBtn.nextSibling);
         } else {
-            collapse.appendChild(link);
+            anchor.parentElement.insertBefore(link, anchor);
         }
 
         // Скрываем оригинальное поле ввода
@@ -380,7 +382,7 @@
             if (input) input.style.display = 'none';
         }
 
-        LOG('Source Url кнопка вставлена потоково (перед ul.nav.pull-right, margin-right 302px)');
+        LOG('Source Url кнопка вставлена справа от кнопки блокировки');
     }
 
     /* ============================================================
@@ -413,5 +415,5 @@
         try { GM_setValue(DRAG_STORAGE_KEY, ''); LOG('Позиция сброшена'); } catch (e) {}
     };
 
-    LOG('Объединённый скрипт v5.9 запущен (drag widget + block additional props + Source Url потоково, сдвиг 302px)');
+    LOG('Объединённый скрипт v6.2 запущен (drag widget + block additional props + Source Url рядом с блокировкой)');
 })();
