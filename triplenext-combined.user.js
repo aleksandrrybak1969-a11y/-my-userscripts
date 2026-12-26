@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Блокировка  Additional Properties + панель виджета
+// @name         Блокировка Additional Properties + Source Url в шапке + панель виджета
 // @namespace    http://tampermonkey.net/
-// @version      3.6
-// @description  Перетаскиваемые диалоги + блокировка кнопки Additional Properties (кнопка inline перед якорем)
+// @version      5.9
+// @description  Перетаскиваемые диалоги + блокировка Additional Properties + кнопка Source Url в шапке (сдвиг 302px, внизу)
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
 // @grant        GM_getValue
@@ -15,12 +15,11 @@
 (function() {
     'use strict';
 
-    /* ============================================================
-     *  ЧАСТЬ 1. Перетаскиваемый виджет (диалоги jQuery UI)
-     * ============================================================ */
+    const LOG = (...a) => console.log('[TM]', ...a);
 
-    const LOG = (...a) => console.log('[DragWidget]', ...a);
-    const DRAG_STORAGE_KEY = 'dragWidget_compareBag_uidialog_v20';
+    /* ============================================================
+     *  СТИЛИ
+     * ============================================================ */
 
     GM_addStyle(`
         .drag-widget-handle {
@@ -43,7 +42,34 @@
         .drag-widget-handle.drag-widget-dragging * {
             cursor: grabbing !important;
         }
+
+        #tm-source-url-btn {
+            display: inline-block;
+            margin-right: 302px;   /* возвращено к 302px — панель не распирает */
+            margin-top: 18px;      /* опускаем к нижнему краю синей панели */
+            padding: 4px 10px;
+            font: 13px/1.2 sans-serif;
+            border-radius: 3px;
+            cursor: pointer;
+            user-select: none;
+            vertical-align: middle;
+            white-space: nowrap;
+            background: #2ecc71;
+            color: #fff;
+            text-decoration: none;
+            border: 1px solid #27ae60;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+        #tm-source-url-btn:hover {
+            background: #27ae60;
+        }
     `);
+
+    /* ============================================================
+     *  ЧАСТЬ 1. Перетаскиваемый виджет (диалоги jQuery UI)
+     * ============================================================ */
+
+    const DRAG_STORAGE_KEY = 'dragWidget_compareBag_uidialog_v20';
 
     function savePos(x, y) {
         try { GM_setValue(DRAG_STORAGE_KEY, JSON.stringify({ x, y })); } catch (e) {}
@@ -213,8 +239,7 @@
     }
 
     /* ============================================================
-     *  ЧАСТЬ 2. Блокировка Additional Properties (простой вариант)
-     *  Кнопка вставляется прямо перед якорем → скроллится вместе с ним
+     *  ЧАСТЬ 2. Блокировка Additional Properties
      * ============================================================ */
 
     const BTN_SEL = '#additionalPropertiesBtn';
@@ -291,27 +316,84 @@
                     blocked = !blocked;
                     localStorage.setItem(BLOCK_STORAGE_KEY, blocked ? 'true' : 'false');
                     updateLook();
-                    console.log('[TM] Блокировка:', blocked ? 'ВКЛ' : 'ВЫКЛ');
+                    LOG('Блокировка:', blocked ? 'ВКЛ' : 'ВЫКЛ');
                 }
             }, true);
         });
 
-        // Вставляем ПЕРЕД якорем — кнопка встанет слева от стрелки
-        // и будет скроллиться вместе с ней без всякого JS-позиционирования.
         anchor.parentElement.insertBefore(btn, anchor);
     }
 
     /* ============================================================
-     *  ОБЩИЙ ЗАПУСК / НАБЛЮДАТЕЛИ
+     *  ЧАСТЬ 3. Source Url — кнопка в шапке (потоковая вставка)
+     * ============================================================ */
+
+    function findSourceLink() {
+        const all = document.querySelectorAll('a, span, button');
+        for (const el of all) {
+            const t = (el.textContent || '').trim().toLowerCase();
+            if (t === 'source url') return el;
+        }
+        return null;
+    }
+
+    function createSourceUrlButton() {
+        if (document.getElementById('tm-source-url-btn')) return;
+
+        const srcEl = findSourceLink();
+        if (!srcEl) return;
+
+        const href = srcEl.tagName === 'A' ? srcEl.href : null;
+
+        const link = document.createElement('a');
+        link.id = 'tm-source-url-btn';
+        link.textContent = 'Source Url';
+        link.target = '_blank';
+        link.title = 'Source Url';
+
+        if (href) {
+            link.href = href;
+        } else {
+            link.href = '#';
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                srcEl.click();
+            });
+        }
+
+        const collapse = document.querySelector('.navbar .nav-collapse, .nav-collapse');
+        if (!collapse) return;
+
+        const pullRight = collapse.querySelector('ul.nav.pull-right');
+        if (pullRight && pullRight.parentElement === collapse) {
+            collapse.insertBefore(link, pullRight);
+        } else if (pullRight) {
+            pullRight.parentElement.insertBefore(link, pullRight);
+        } else {
+            collapse.appendChild(link);
+        }
+
+        // Скрываем оригинальное поле ввода
+        const row = srcEl.closest('tr') || srcEl.parentElement?.parentElement;
+        if (row) {
+            const input = row.querySelector('input');
+            if (input) input.style.display = 'none';
+        }
+
+        LOG('Source Url кнопка вставлена потоково (перед ul.nav.pull-right, margin-right 302px)');
+    }
+
+    /* ============================================================
+     *  ОБЩИЙ ЗАПУСК / НАБЛЮДАТЕЛЬ
      * ============================================================ */
 
     function scanAll() {
         scanDialogs();
         scanBlock();
         createBlockButton();
+        createSourceUrlButton();
     }
 
-    // Один общий наблюдатель вместо двух
     const observer = new MutationObserver(() => {
         scanAll();
     });
@@ -322,7 +404,6 @@
         attributeFilter: ['style', 'class']
     });
 
-    // Первичный запуск + подстраховка
     scanAll();
     setTimeout(scanAll, 2000);
     setTimeout(scanAll, 5000);
@@ -332,5 +413,5 @@
         try { GM_setValue(DRAG_STORAGE_KEY, ''); LOG('Позиция сброшена'); } catch (e) {}
     };
 
-    LOG('Объединённый скрипт v3.0 запущен (drag widget + block additional props, кнопка inline)');
+    LOG('Объединённый скрипт v5.9 запущен (drag widget + block additional props + Source Url потоково, сдвиг 302px)');
 })();
