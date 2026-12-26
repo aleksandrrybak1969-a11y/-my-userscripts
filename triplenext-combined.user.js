@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Блокировка Additional Properties + Source Url в шапке + панель виджета
 // @namespace    http://tampermonkey.net/
-// @version      5.9
+// @version      6
 // @description  Перетаскиваемые диалоги + блокировка Additional Properties + кнопка Source Url в шапке (сдвиг 302px, внизу)
 // @match        *://tngadmin.triplenext.net/*
 // @grant        GM_setValue
