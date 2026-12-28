@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.8.12
+// @version      1.9.0
 // @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
@@ -25,6 +25,7 @@
     const WATCHDOG_MS = 180;
     const PREHOVER_DEBOUNCE_MS = 45;
     const BAR_HIDE_DELAY_MS = 120;
+    const AR_SHIFT_PX = 3 * 96 / 25.4; // 3 мм на экране
 
     const RENAME_KEYS = new Set(['W', 'H', 'D', 'FS', 'CS', 'P', 'AR']);
     const BAR_ISOLATED_EVENTS = [
@@ -94,6 +95,7 @@
         { key: 'W',   label: 'W',   title: 'Width',                                  cls: '' },
         { key: 'H',   label: 'H',   title: 'Height',                                 cls: '' },
         { key: 'DUP', label: 'Dup', title: 'Duplicate line',                         cls: 'tm-qb-dup' },
+        { key: 'D2AR', label: '0→AR', title: 'Дубль на 3 мм ниже и в AR',            cls: 'tm-qb-dup' },
         { key: 'CS',  label: 'S',   title: 'Custom Size',                            cls: 'tm-qb-cs' },
         { key: 'FS',  label: 'F',   title: 'Fixed Size',                             cls: 'tm-qb-fs' },
         { key: 'AR',  label: 'A',   title: 'AR Position',                            cls: '' },
@@ -327,9 +329,7 @@
             }
         `;
         document.head.appendChild(style);
-    }
-
-    function getPanel() {
+    }    function getPanel() {
         return document.querySelector(PANEL_SELECTOR);
     }
 
@@ -903,9 +903,7 @@
             updatePaintMode();
         }, delayMs);
         paintTimers.push(id);
-    }
-
-    // === Работа с SVG и стрелками ===
+    }    // === Работа с SVG и стрелками ===
 
     function svgToScreen(svg, x, y) {
         try {
@@ -1721,9 +1719,7 @@
         for (const [k, v] of arrowStateCache.entries()) {
             arrowStateCache.set(k, { ...v, isScaling: k === targetKey });
         }
-    }
-
-    async function handleScalingMeasureAction(arrow, btnEl) {
+    }    async function handleScalingMeasureAction(arrow, btnEl) {
         const panel = getPanel();
         if (!panel) {
             flashBtn(btnEl, 'tm-qb-err', 600);
@@ -1915,6 +1911,101 @@
         setTimeout(scheduleSync, 180);
     }
 
+    // === 0→AR ===
+
+    function getSegments() {
+        const list = [];
+        for (const path of currentSvg.querySelectorAll('path[marker-start], path[marker-end]')) {
+            if (path.closest('[data-guide="true"]') || !hasValidMarker(path) || !isSvgNodeVisible(path)) continue;
+            const c = parseLineCoords(path.getAttribute('d'));
+            if (c) list.push({ ...c, path });
+        }
+        return list;
+    }
+
+    // копия поверх оригинала тоже считается новой
+    function findNewSegments(before) {
+        const rest = before.slice();
+        return getSegments().filter((seg) => {
+            const i = rest.findIndex((old) => sameSegment(old, seg, 1));
+            if (i < 0) return true;
+            rest.splice(i, 1);
+            return false;
+        });
+    }
+
+    async function dragElement(el, from, dx, dy) {
+        const fire = (node, type, k, buttons) => node.dispatchEvent(new MouseEvent(type, {
+            bubbles: true, cancelable: true, view: window, button: 0, buttons,
+            clientX: from.x + dx * k, clientY: from.y + dy * k,
+        }));
+        fire(el, 'mousedown', 0, 1);
+        await sleep(30);
+        for (let i = 1; i <= 4; i++) {
+            fire(document, 'mousemove', i / 4, 1);
+            await sleep(20);
+        }
+        fire(document, 'mouseup', 1, 0);
+        await sleep(150);
+    }
+
+    async function handleDuplicateToAr(arrow, btnEl) {
+        const fail = (msg) => {
+            console.warn(`[QuickBar 0→AR] ${msg}`);
+            flashBtn(btnEl, 'tm-qb-err', 900);
+            scheduleSync();
+        };
+        const panel = getPanel();
+        if (!(await switchPanelToArrow(arrow)).ok) return fail('нет переключения на оригинал');
+        const dupBtn = findPanelButton(panel, 'DUP');
+        if (!dupBtn) return fail('нет кнопки Duplicate');
+
+        const before = getSegments();
+        clearCurrentHover(null);
+        safeClickTarget(panel, dupBtn);
+        for (let i = 0; i < 50 && !findNewSegments(before).length; i++) await sleep(30);
+        await sleep(100);
+
+        const mid = (s) => svgToScreen(currentSvg, (s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2);
+        const orig = mid(arrow);
+        const target = { x: orig.x, y: orig.y + AR_SHIFT_PX };
+        const atTarget = (s) => Math.hypot(mid(s).x - target.x, mid(s).y - target.y) <= 3;
+
+        // сначала тянем за прозрачную зону захвата, потом за саму линию
+        for (const useHitbox of [true, false]) {
+            const copy = findNewSegments(before).pop();
+            if (!copy) return fail('копия не найдена');
+            if (atTarget(copy)) break;
+            const next = copy.path.nextElementSibling;
+            const isHit = next && next.tagName.toLowerCase() === 'path' && next.getAttribute('opacity') === '0';
+            if (useHitbox && !isHit) continue;
+            const from = mid(copy);
+            await dragElement(useHitbox ? next : copy.path, from, target.x - from.x, target.y - from.y);
+        }
+
+        const moved = findNewSegments(before).find(atTarget);
+        if (!moved) return fail('копия не сдвинулась, AR не назначен');
+
+        const refresh = () => {
+            latestArrows = extractArrows(currentSvg);
+            activeArrowByPanel = null;
+            lastVerifiedRect = null;
+            hasLearnedOffset = false;
+            preHoverState = null;
+        };
+        refresh();
+        const newArrow = latestArrows.find((a) => sameSegment(a, moved, 1));
+        const origArrow = latestArrows.find((a) => sameSegment(a, arrow, 1));
+        if (!newArrow || !origArrow) return fail('копия не распознана');
+
+        // оригинал → копия, чтобы панель гарантированно переключилась на копию
+        await switchPanelToArrow(origArrow);
+        refresh();
+        const sw = await switchPanelToArrow(newArrow);
+        if (!sw.ok) return fail('нет переключения на копию, AR не назначен');
+        clickActionInPanel(panel, newArrow, 'AR', btnEl, sw.hoverSource);
+    }
+
     async function executeQuickAction(arrowKey, actionKey, btnEl) {
         if (!enabled || paintModeActive || busyAction || !currentSvg) return;
         const panel = getPanel();
@@ -1946,6 +2037,11 @@
 
             if (actionKey === 'SM') {
                 await handleScalingMeasureAction(arrow, btnEl);
+                return;
+            }
+
+            if (actionKey === 'D2AR') {
+                await handleDuplicateToAr(arrow, btnEl);
                 return;
             }
 
@@ -2191,7 +2287,7 @@
 
     function hideAllBarsDeferred() {
         setTimeout(() => {
-            for (const [k, entry] of barMap.entries()) {
+            for (const entry of barMap.values()) {
                 if (!entry.el.matches(':hover')) {
                     entry.el.classList.remove('tm-qb-visible');
                 }
@@ -2353,9 +2449,13 @@
                 return;
             }
 
-            const box = arrow.labelRect
-                ? arrow.labelRect.getBoundingClientRect()
-                : { left: svgToScreen(currentSvg, arrow.labelX, arrow.labelY).x - 20, top: svgToScreen(currentSvg, arrow.labelX, arrow.labelY).y - 15, right: svgToScreen(currentSvg, arrow.labelX, arrow.labelY).x + 20, bottom: svgToScreen(currentSvg, arrow.labelX, arrow.labelY).y + 15 };
+            let box;
+            if (arrow.labelRect) {
+                box = arrow.labelRect.getBoundingClientRect();
+            } else {
+                const pt = svgToScreen(currentSvg, arrow.labelX, arrow.labelY);
+                box = { left: pt.x - 20, top: pt.y - 15, right: pt.x + 20, bottom: pt.y + 15 };
+            }
 
             if (
                 entry.relBox &&
