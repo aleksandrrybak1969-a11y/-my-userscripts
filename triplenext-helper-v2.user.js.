@@ -1,11 +1,13 @@
 // ==UserScript==
 // @name         Поворот на 180 (кольца)
 // @namespace    https://tngadmin.triplenext.net/
-// @version      6.1.1
-// @description  Макрос + кнопка в правом нижнем углу #canvas (не перетаскиваемая)
+// @version      6.1.0
+// @description  Макрос + кнопка в правом нижнем углу #canvas
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @grant        none
 // @run-at       document-start
+// @updateURL    https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-helper.user.js
 // ==/UserScript==
 
 (function() {
@@ -130,7 +132,6 @@
         const canvas = document.getElementById('canvas');
         if (!canvas) return;
 
-        // Убедимся, что у контейнера задано позиционирование
         if (getComputedStyle(canvas).position === 'static') {
             canvas.style.position = 'relative';
         }
