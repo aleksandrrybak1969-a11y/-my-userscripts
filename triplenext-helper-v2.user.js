@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Поворот на 180 (кольца)
+// @name         TNG Admin — Поворот на 180 (кольца)
 // @namespace    https://tngadmin.triplenext.net/
-// @version      6.1.1
-// @description  Макрос + кнопка в правом нижнем углу #canvas
+// @version      6.3.0
+// @description  Макрос + кнопка в правом нижнем углу, не двигается при зуме
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @grant        none
 // @run-at       document-start
@@ -125,15 +125,32 @@
         }
     }
 
-    // --- Кнопка в правом нижнем углу #canvas (не перетаскиваемая) ---
-    function addButtonToCanvas() {
+    // --- Кнопка в правом нижнем углу, не двигается при зуме ---
+    function addButton() {
         if (document.getElementById('tng-macro-btn')) return;
 
         const canvas = document.getElementById('canvas');
         if (!canvas) return;
 
-        if (getComputedStyle(canvas).position === 'static') {
-            canvas.style.position = 'relative';
+        // Родитель #canvas, к которому привязываем кнопку (он не масштабируется)
+        const host = canvas.parentElement || document.body;
+        if (getComputedStyle(host).position === 'static') {
+            host.style.position = 'relative';
+        }
+
+        // Контейнер-обёртка, который не участвует в трансформациях canvas
+        let wrap = document.getElementById('tng-macro-wrap');
+        if (!wrap) {
+            wrap = document.createElement('div');
+            wrap.id = 'tng-macro-wrap';
+            wrap.style.cssText = `
+                position: absolute;
+                right: 8px;
+                bottom: 8px;
+                z-index: 1001;
+                pointer-events: none;
+            `;
+            host.appendChild(wrap);
         }
 
         const btn = document.createElement('button');
@@ -141,10 +158,6 @@
         btn.type = 'button';
         btn.textContent = 'Поворот на 180';
         btn.style.cssText = `
-            position: absolute;
-            right: 8px;
-            bottom: 8px;
-            z-index: 1001;
             padding: 3px 10px;
             font-size: 12px;
             line-height: 1.4;
@@ -160,12 +173,12 @@
         `;
 
         btn.addEventListener('click', run);
-        canvas.appendChild(btn);
-        console.log('[macro] кнопка "Поворот на 180" вставлена в правый нижний угол #canvas');
+        wrap.appendChild(btn);
+        console.log('[macro] кнопка вставлена в обёртку у родителя #canvas (не двигается при зуме)');
     }
 
     const tryAdd = () => {
-        if (!document.getElementById('tng-macro-btn')) addButtonToCanvas();
+        if (!document.getElementById('tng-macro-btn')) addButton();
     };
 
     tryAdd();
