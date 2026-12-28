@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         TNG Admin — Поворот на 180 (кольца)
+// @name         Поворот на 180 (кольца)
 // @namespace    https://tngadmin.triplenext.net/
 // @version      6.1.1
 // @description  Макрос + кнопка в правом нижнем углу #canvas
