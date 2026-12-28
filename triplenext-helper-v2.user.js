@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Поворот на 180 (кольца)
+// @name         Поворот на 180 
 // @namespace    https://tngadmin.triplenext.net/
 // @version      6.4.1
 // @description  Макрос + кнопка в правом нижнем углу
