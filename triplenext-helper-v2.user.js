@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Поворот на 180 (кольца)
 // @namespace    https://tngadmin.triplenext.net/
-// @version      6.3.0
+// @version      6.4.0
 // @description  Макрос + кнопка в правом нижнем углу, не двигается при зуме
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @grant        none
