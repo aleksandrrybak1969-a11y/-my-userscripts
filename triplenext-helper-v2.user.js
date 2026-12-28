@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Поворот на 180 
 // @namespace    https://tngadmin.triplenext.net/
-// @version      6.4.1
-// @description  Макрос + кнопка в правом нижнем углу
+// @version      6.4.2
+// @description  Макрос + кнопка в правом верхнем углу модального окна
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @grant        none
 // @run-at       document-start
@@ -125,20 +125,47 @@
         }
     }
 
-    // --- Кнопка в правом нижнем углу, не двигается при зуме ---
+    // --- Поиск модального окна (контейнера редактора) ---
+    function findModalHost() {
+        const canvas = document.getElementById('canvas');
+        if (!canvas) return null;
+
+        // 1) Ищем ближайший предок с fixed/absolute позиционированием — обычно это модалка
+        let p = canvas.parentElement;
+        while (p && p !== document.body) {
+            const cs = getComputedStyle(p);
+            if (cs.position === 'fixed' || cs.position === 'absolute') {
+                return p;
+            }
+            p = p.parentElement;
+        }
+
+        // 2) Ищем по типовым селекторам модалок
+        const modalSelectors = [
+            '.modal.show', '.modal.in', '.modal-dialog', '.modal-content',
+            '.ui-dialog', '.dialog', '.ant-modal', '.MuiDialog-root',
+            '[role="dialog"]', '.fancybox-container'
+        ];
+        for (const sel of modalSelectors) {
+            const m = document.querySelector(sel);
+            if (m && m.offsetParent !== null) return m;
+        }
+
+        // 3) Fallback — родитель #canvas
+        return canvas.parentElement || document.body;
+    }
+
+    // --- Кнопка в правом верхнем углу модального окна ---
     function addButton() {
         if (document.getElementById('tng-macro-btn')) return;
 
-        const canvas = document.getElementById('canvas');
-        if (!canvas) return;
+        const host = findModalHost();
+        if (!host) return;
 
-        // Родитель #canvas, к которому привязываем кнопку (он не масштабируется)
-        const host = canvas.parentElement || document.body;
         if (getComputedStyle(host).position === 'static') {
             host.style.position = 'relative';
         }
 
-        // Контейнер-обёртка, который не участвует в трансформациях canvas
         let wrap = document.getElementById('tng-macro-wrap');
         if (!wrap) {
             wrap = document.createElement('div');
@@ -146,8 +173,8 @@
             wrap.style.cssText = `
                 position: absolute;
                 right: 8px;
-                bottom: 8px;
-                z-index: 1001;
+                top: 8px;
+                z-index: 1002;
                 pointer-events: none;
             `;
             host.appendChild(wrap);
@@ -174,7 +201,7 @@
 
         btn.addEventListener('click', run);
         wrap.appendChild(btn);
-        console.log('[macro] кнопка вставлена в обёртку у родителя #canvas (не двигается при зуме)');
+        console.log('[macro] кнопка вставлена в правый верхний угол модального окна');
     }
 
     const tryAdd = () => {
