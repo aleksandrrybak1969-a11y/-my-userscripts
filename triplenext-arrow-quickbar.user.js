@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.9.6
-// @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным; hover-подсветка и увеличение кнопок с пружинкой)
+// @version      1.9.21
+// @description  Быстрые мини-панели у стрелок (появляются при наведении; горизонтальные — чуть выше середины квадратика, вертикальные — правее середины, без 0→AR; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным; hover-подсветка и увеличение кнопок с пружинкой)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
 // @grant        none
@@ -203,22 +203,12 @@
             .tm-qb-horiz {
                 flex-direction: row;
                 align-items: center;
-                transform: translate(-50%, -100%);
-            }
-            .tm-qb-horiz.tm-qb-flip {
-                transform: translate(-50%, 0);
+                transform: translate(-50%, calc(-50% - 13px));
             }
             .tm-qb-vert {
-                display: grid;
-                grid-template-columns: repeat(2, auto);
-                gap: 2px;
-                transform: translate(0, -50%);
-            }
-            .tm-qb-vert.tm-qb-flip {
-                transform: translate(-100%, -50%);
-            }
-            .tm-qb-vert .tm-qb-danger {
-                grid-column: 1 / -1;
+                flex-direction: column;
+                align-items: center;
+                transform: translate(calc(-50% + 21px), -50%);
             }
             .tm-qb-btn {
                 min-width: 19px;
@@ -2313,7 +2303,6 @@
 
             el.classList.toggle('tm-qb-horiz', arrow.isHorizontal);
             el.classList.toggle('tm-qb-vert', !arrow.isHorizontal);
-            el.classList.remove('tm-qb-flip');
 
             const cached = arrowStateCache.get(arrow.key);
             buttons.SL.classList.toggle('tm-qb-has-badge', !!arrow.hasSlBadge);
@@ -2322,6 +2311,11 @@
             const csHidden = !!(cached && cached.csHidden);
             buttons.CS.classList.remove('tm-qb-dim');
             buttons.CS.title = csHidden ? 'Custom Size (скрыта для этой стрелки)' : 'Custom Size';
+
+            // Для вертикальных стрелок скрываем кнопку 0→AR (D2AR)
+            if (buttons.D2AR) {
+                buttons.D2AR.style.display = arrow.isHorizontal ? '' : 'none';
+            }
 
             let box;
             if (arrow.labelRect) {
@@ -2338,41 +2332,30 @@
                 top: box.top - svgRect.top,
             };
 
-            el.style.display = arrow.isHorizontal ? 'flex' : 'grid';
+            el.style.display = 'flex';
+
+            const barRect = el.getBoundingClientRect();
+
+            // Бар центрирован на квадратике: горизонтальный — чуть выше центра,
+            // вертикальный — чуть правее центра.
+            let left = centerPt.x;
+            let top = centerPt.y;
+
+            const halfW = barRect.width / 2;
+            const halfH = barRect.height / 2;
+            if (svgRect.width >= barRect.width) {
+                left = Math.max(svgRect.left + halfW, Math.min(svgRect.right - halfW, left));
+            }
+            if (svgRect.height >= barRect.height) {
+                top = Math.max(svgRect.top + halfH, Math.min(svgRect.bottom - halfH, top));
+            }
 
             const occluded = isArrowOccluded(centerPt.x, centerPt.y);
             entry.occluded = occluded;
             el.classList.toggle('tm-qb-occluded', occluded);
 
-            const barRect = el.getBoundingClientRect();
-
-            if (arrow.isHorizontal) {
-                let left = centerPt.x;
-                let top = box.top - 4;
-                if (top - barRect.height < svgRect.top - 2 && box.bottom + 4 + barRect.height <= svgRect.bottom + 24) {
-                    top = box.bottom + 4;
-                    el.classList.add('tm-qb-flip');
-                }
-                const halfW = barRect.width / 2;
-                if (svgRect.width >= barRect.width) {
-                    left = Math.max(svgRect.left + halfW, Math.min(svgRect.right - halfW, left));
-                }
-                el.style.left = `${(left - hostOrigin.x).toFixed(1)}px`;
-                el.style.top = `${(top - hostOrigin.y).toFixed(1)}px`;
-            } else {
-                let left = box.right + 6;
-                let top = centerPt.y;
-                if (left + barRect.width > svgRect.right + 24 && box.left - 6 - barRect.width >= svgRect.left - 24) {
-                    left = box.left - 6;
-                    el.classList.add('tm-qb-flip');
-                }
-                const halfH = barRect.height / 2;
-                if (svgRect.height >= barRect.height) {
-                    top = Math.max(svgRect.top + halfH, Math.min(svgRect.bottom - halfH, top));
-                }
-                el.style.left = `${(left - hostOrigin.x).toFixed(1)}px`;
-                el.style.top = `${(top - hostOrigin.y).toFixed(1)}px`;
-            }
+            el.style.left = `${(left - hostOrigin.x).toFixed(1)}px`;
+            el.style.top = `${(top - hostOrigin.y).toFixed(1)}px`;
         }
 
         for (const [key, entry] of barMap.entries()) {
