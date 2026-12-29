@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Поворот 180
 // @namespace    https://tngadmin.triplenext.net/
-// @version      7.1.1
+// @version      7.1.2
 // @description  Макрос + кнопка справа от блока кнопок поворота
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
