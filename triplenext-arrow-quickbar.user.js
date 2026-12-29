@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.9.0
+// @version      1.9.1
 // @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
@@ -89,6 +89,10 @@
     const barMap = new Map();          // arrowKey -> { el, buttons, anchor, relBox, occluded }
     const arrowStateCache = new Map(); // arrowKey -> { isScaling, slDisabled, csHidden }
     let latestArrows = [];
+
+    // === Shield для синтетического drag ===
+    let syntheticDragActive = false;
+    let dragShieldInstalled = false;
 
     const BUTTON_DEFS = [
         { key: 'D',   label: 'D',   title: 'Depth',                                  cls: '' },
@@ -329,7 +333,9 @@
             }
         `;
         document.head.appendChild(style);
-    }    function getPanel() {
+    }
+
+    function getPanel() {
         return document.querySelector(PANEL_SELECTOR);
     }
 
@@ -903,7 +909,9 @@
             updatePaintMode();
         }, delayMs);
         paintTimers.push(id);
-    }    // === Работа с SVG и стрелками ===
+    }
+
+    // === Работа с SVG и стрелками ===
 
     function svgToScreen(svg, x, y) {
         try {
@@ -1719,7 +1727,9 @@
         for (const [k, v] of arrowStateCache.entries()) {
             arrowStateCache.set(k, { ...v, isScaling: k === targetKey });
         }
-    }    async function handleScalingMeasureAction(arrow, btnEl) {
+    }
+
+    async function handleScalingMeasureAction(arrow, btnEl) {
         const panel = getPanel();
         if (!panel) {
             flashBtn(btnEl, 'tm-qb-err', 600);
@@ -1934,19 +1944,53 @@
         });
     }
 
-    async function dragElement(el, from, dx, dy) {
-        const fire = (node, type, k, buttons) => node.dispatchEvent(new MouseEvent(type, {
-            bubbles: true, cancelable: true, view: window, button: 0, buttons,
-            clientX: from.x + dx * k, clientY: from.y + dy * k,
-        }));
-        fire(el, 'mousedown', 0, 1);
-        await sleep(30);
-        for (let i = 1; i <= 4; i++) {
-            fire(document, 'mousemove', i / 4, 1);
-            await sleep(20);
+    // === Shield для синтетического drag (чтобы реальный курсор не перехватывал копию) ===
+
+    function installDragShield() {
+        if (dragShieldInstalled) return;
+        dragShieldInstalled = true;
+
+        const shield = (e) => {
+            if (!syntheticDragActive) return;
+            if (e.__tmQbSynthetic) return; // пропускаем наши синтетические события
+            e.stopImmediatePropagation();
+            e.preventDefault();
+        };
+
+        for (const t of ['mousemove', 'pointermove', 'mouseup', 'pointerup']) {
+            window.addEventListener(t, shield, true);
         }
-        fire(document, 'mouseup', 1, 0);
-        await sleep(150);
+    }
+
+    async function dragElement(el, from, dx, dy) {
+        installDragShield();
+        syntheticDragActive = true;
+
+        const fire = (node, type, k, buttons) => {
+            const ev = new MouseEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                view: window,
+                button: 0,
+                buttons,
+                clientX: from.x + dx * k,
+                clientY: from.y + dy * k,
+            });
+            ev.__tmQbSynthetic = true;
+            node.dispatchEvent(ev);
+        };
+
+        try {
+            fire(el, 'mousedown', 0, 1);
+            // Шаги без sleep — чтобы реальные mousemove не успели вклиниться
+            for (let i = 1; i <= 4; i++) {
+                fire(document, 'mousemove', i / 4, 1);
+            }
+            fire(document, 'mouseup', 1, 0);
+            await sleep(150);
+        } finally {
+            syntheticDragActive = false;
+        }
     }
 
     async function handleDuplicateToAr(arrow, btnEl) {
