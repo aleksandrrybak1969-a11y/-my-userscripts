@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Поворот 180
 // @namespace    https://tngadmin.triplenext.net/
-// @version      7.1.0
+// @version      7.1.1
 // @description  Макрос + кнопка справа от блока кнопок поворота
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
@@ -140,12 +140,16 @@
         btn.style.cssText = `
             position: absolute;
             z-index: 11;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             height: 22px;
             padding: 0 8px;
+            margin: 0;
             font-size: 10px;
             font-weight: bold;
             font-family: Arial, sans-serif;
-            line-height: 22px;
+            line-height: 1;
             background: #2563eb;
             color: #fff;
             border: 2px solid #00B83F;
@@ -156,6 +160,9 @@
             pointer-events: auto;
             white-space: nowrap;
             box-sizing: border-box;
+            appearance: none;
+            -webkit-appearance: none;
+            vertical-align: middle;
             transition: filter 0.2s ease, transform 0.08s ease;
         `;
 
