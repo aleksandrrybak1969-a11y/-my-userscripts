@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.9.2
-// @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным)
+// @version      1.9.6
+// @description  Быстрые мини-панели у стрелок (появляются только при наведении; в режиме закраски ненаведённые скрыты; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным; hover-подсветка и увеличение кнопок с пружинкой)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
 // @grant        none
@@ -93,6 +93,8 @@
     // === Shield для синтетического drag ===
     let syntheticDragActive = false;
     let dragShieldInstalled = false;
+    let lastSyntheticX = 0;
+    let lastSyntheticY = 0;
 
     const BUTTON_DEFS = [
         { key: 'D',   label: 'D',   title: 'Depth',                                  cls: '' },
@@ -233,6 +235,19 @@
                 cursor: pointer;
                 margin: 0;
                 outline: none;
+                transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.08s ease, box-shadow 0.08s ease, background-color 0.08s ease;
+                transform-origin: center;
+            }
+            .tm-qb-btn:hover {
+                transform: scale(1.45);
+                border-color: #ffffff;
+                box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65), 0 0 10px rgba(255, 255, 255, 0.45);
+                z-index: 3;
+                position: relative;
+            }
+            .tm-qb-btn:active {
+                transform: scale(1.1);
+                transition-duration: 0.04s;
             }
             /* S — зелёный фон (непрозрачный, чтобы яркость не зависела от фона панели) */
             .tm-qb-btn.tm-qb-cs {
@@ -1519,7 +1534,7 @@
                     if (panel.isConnected && panel.style.display === 'block') {
                         panel.style.display = prevDisplay;
                     }
-                }, 45);
+                }, 25);
             }
         }
     }
@@ -1591,7 +1606,7 @@
                 childList: true,
                 subtree: true,
             });
-            pollId = setInterval(check, 15);
+            pollId = setInterval(check, 8);
             timeoutId = setTimeout(() => finish({ status: 'timeout' }), timeoutMs);
         });
     }
@@ -1630,7 +1645,7 @@
             const curAfterPre = getPanelInfo(panel);
             const preReason = didPanelRespondToArrow(preHoverState.prevInfo, curAfterPre, arrow);
             if (preReason) {
-                await sleep(12);
+                await sleep(6);
                 learnOffsetFromPanel(panel, arrow);
                 activeArrowByPanel = arrow.key;
                 lastHoveredArrowKey = arrow.key;
@@ -1665,7 +1680,7 @@
 
             if (res.status === 'abort') return { ok: false, hoverSource: null };
             if (res.status === 'match') {
-                await sleep(12);
+                await sleep(6);
                 preferredHoverKind = cand.name;
                 learnOffsetFromPanel(panel, arrow);
                 activeArrowByPanel = arrow.key;
@@ -1944,7 +1959,7 @@
         });
     }
 
-    // === Shield для синтетического drag (чтобы реальный курсор не перехватывал копию) ===
+    // === Shield для синтетического drag ===
 
     function installDragShield() {
         if (dragShieldInstalled) return;
@@ -1953,44 +1968,88 @@
         const shield = (e) => {
             if (!syntheticDragActive) return;
             if (e.__tmQbSynthetic) return; // пропускаем наши синтетические события
+
+            // Подменяем координаты, чтобы даже если сайт обработает событие,
+            // он увидел позицию нашего синтетического drag, а не курсора.
+            try {
+                Object.defineProperty(e, 'clientX', { configurable: true, get: () => lastSyntheticX });
+                Object.defineProperty(e, 'clientY', { configurable: true, get: () => lastSyntheticY });
+                Object.defineProperty(e, 'pageX', { configurable: true, get: () => lastSyntheticX + window.scrollX });
+                Object.defineProperty(e, 'pageY', { configurable: true, get: () => lastSyntheticY + window.scrollY });
+                Object.defineProperty(e, 'movementX', { configurable: true, get: () => 0 });
+                Object.defineProperty(e, 'movementY', { configurable: true, get: () => 0 });
+            } catch (_) {}
+
             e.stopImmediatePropagation();
             e.preventDefault();
         };
 
-        for (const t of ['mousemove', 'pointermove', 'mouseup', 'pointerup']) {
+        for (const t of [
+            'mousemove', 'pointermove', 'pointerrawupdate',
+            'mouseup', 'pointerup',
+            'mousedown', 'pointerdown',
+            'touchmove', 'touchstart', 'touchend',
+        ]) {
             window.addEventListener(t, shield, true);
         }
     }
 
-    async function dragElement(el, from, dx, dy) {
-        installDragShield();
-        syntheticDragActive = true;
+    function setSyntheticDragActive(active) {
+        syntheticDragActive = active;
+    }
 
-        const fire = (node, type, k, buttons) => {
+    async function dragElement(el, from, dx, dy) {
+        // ВАЖНО: предполагается, что syntheticDragActive уже true (управляет вызывающий).
+        // Здесь только шлём события и ждём завершения.
+        const fireMouse = (node, type, k, buttons) => {
+            const x = from.x + dx * k;
+            const y = from.y + dy * k;
+            lastSyntheticX = x;
+            lastSyntheticY = y;
             const ev = new MouseEvent(type, {
                 bubbles: true,
                 cancelable: true,
                 view: window,
                 button: 0,
                 buttons,
-                clientX: from.x + dx * k,
-                clientY: from.y + dy * k,
+                clientX: x,
+                clientY: y,
             });
             ev.__tmQbSynthetic = true;
             node.dispatchEvent(ev);
         };
 
-        try {
-            fire(el, 'mousedown', 0, 1);
-            // Шаги без sleep — чтобы реальные mousemove не успели вклиниться
-            for (let i = 1; i <= 4; i++) {
-                fire(document, 'mousemove', i / 4, 1);
-            }
-            fire(document, 'mouseup', 1, 0);
-            await sleep(150);
-        } finally {
-            syntheticDragActive = false;
+        const firePointer = (node, type, k, buttons) => {
+            if (typeof PointerEvent !== 'function') return;
+            const x = from.x + dx * k;
+            const y = from.y + dy * k;
+            lastSyntheticX = x;
+            lastSyntheticY = y;
+            const ev = new PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                view: window,
+                button: 0,
+                buttons,
+                clientX: x,
+                clientY: y,
+                pointerId: 1,
+                pointerType: 'mouse',
+                isPrimary: true,
+            });
+            ev.__tmQbSynthetic = true;
+            node.dispatchEvent(ev);
+        };
+
+        firePointer(el, 'pointerdown', 0, 1);
+        fireMouse(el, 'mousedown', 0, 1);
+        for (let i = 1; i <= 4; i++) {
+            firePointer(document, 'pointermove', i / 4, 1);
+            fireMouse(document, 'mousemove', i / 4, 1);
         }
+        firePointer(document, 'pointerup', 1, 0);
+        fireMouse(document, 'mouseup', 1, 0);
+        await sleep(60);
     }
 
     async function handleDuplicateToAr(arrow, btnEl) {
@@ -1999,55 +2058,87 @@
             flashBtn(btnEl, 'tm-qb-err', 900);
             scheduleSync();
         };
-        const panel = getPanel();
-        if (!(await switchPanelToArrow(arrow)).ok) return fail('нет переключения на оригинал');
-        const dupBtn = findPanelButton(panel, 'DUP');
-        if (!dupBtn) return fail('нет кнопки Duplicate');
 
-        const before = getSegments();
-        clearCurrentHover(null);
-        safeClickTarget(panel, dupBtn);
-        for (let i = 0; i < 50 && !findNewSegments(before).length; i++) await sleep(30);
-        await sleep(100);
+        installDragShield();
+        setSyntheticDragActive(true);
 
-        const mid = (s) => svgToScreen(currentSvg, (s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2);
-        const orig = mid(arrow);
-        const target = { x: orig.x, y: orig.y + AR_SHIFT_PX };
-        const atTarget = (s) => Math.hypot(mid(s).x - target.x, mid(s).y - target.y) <= 3;
+        const origPt = getArrowScreenPoint(arrow);
+        lastSyntheticX = origPt.x;
+        lastSyntheticY = origPt.y;
 
-        // сначала тянем за прозрачную зону захвата, потом за саму линию
-        for (const useHitbox of [true, false]) {
-            const copy = findNewSegments(before).pop();
-            if (!copy) return fail('копия не найдена');
-            if (atTarget(copy)) break;
-            const next = copy.path.nextElementSibling;
-            const isHit = next && next.tagName.toLowerCase() === 'path' && next.getAttribute('opacity') === '0';
-            if (useHitbox && !isHit) continue;
-            const from = mid(copy);
-            await dragElement(useHitbox ? next : copy.path, from, target.x - from.x, target.y - from.y);
+        try {
+            const panel = getPanel();
+            if (!(await switchPanelToArrow(arrow)).ok) return fail('нет переключения на оригинал');
+            const dupBtn = findPanelButton(panel, 'DUP');
+            if (!dupBtn) return fail('нет кнопки Duplicate');
+
+            const before = getSegments();
+            clearCurrentHover(null);
+            safeClickTarget(panel, dupBtn);
+
+            // Ждём появления копии (до ~750 мс, шаг 15 мс)
+            for (let i = 0; i < 50 && !findNewSegments(before).length; i++) await sleep(15);
+            await sleep(40);
+
+            if (!findNewSegments(before).length) return fail('копия не появилась');
+
+            const mid = (s) => svgToScreen(currentSvg, (s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2);
+            const orig = mid(arrow);
+            const target = { x: orig.x, y: orig.y + AR_SHIFT_PX };
+            const atTarget = (s) => Math.hypot(mid(s).x - target.x, mid(s).y - target.y) <= 3;
+
+            lastSyntheticX = target.x;
+            lastSyntheticY = target.y;
+
+            for (const useHitbox of [true, false]) {
+                const copy = findNewSegments(before).pop();
+                if (!copy) return fail('копия не найдена');
+                if (atTarget(copy)) break;
+                const next = copy.path.nextElementSibling;
+                const isHit = next && next.tagName.toLowerCase() === 'path' && next.getAttribute('opacity') === '0';
+                if (useHitbox && !isHit) continue;
+                const from = mid(copy);
+                await dragElement(useHitbox ? next : copy.path, from, target.x - from.x, target.y - from.y);
+
+                // Ждём, пока копия окажется на месте (до ~300 мс, шаг 15 мс)
+                for (let i = 0; i < 20; i++) {
+                    const c = findNewSegments(before).pop();
+                    if (c && atTarget(c)) break;
+                    await sleep(15);
+                }
+            }
+
+            // Финальная проверка (до ~150 мс, шаг 15 мс)
+            let moved = findNewSegments(before).find(atTarget);
+            for (let i = 0; i < 10 && !moved; i++) {
+                await sleep(15);
+                moved = findNewSegments(before).find(atTarget);
+            }
+            if (!moved) return fail('копия не сдвинулась, AR не назначен');
+
+            // Короткое «успокоение»
+            await sleep(40);
+
+            const refresh = () => {
+                latestArrows = extractArrows(currentSvg);
+                activeArrowByPanel = null;
+                lastVerifiedRect = null;
+                hasLearnedOffset = false;
+                preHoverState = null;
+            };
+            refresh();
+            const newArrow = latestArrows.find((a) => sameSegment(a, moved, 1));
+            const origArrow = latestArrows.find((a) => sameSegment(a, arrow, 1));
+            if (!newArrow || !origArrow) return fail('копия не распознана');
+
+            await switchPanelToArrow(origArrow);
+            refresh();
+            const sw = await switchPanelToArrow(newArrow);
+            if (!sw.ok) return fail('нет переключения на копию, AR не назначен');
+            clickActionInPanel(panel, newArrow, 'AR', btnEl, sw.hoverSource);
+        } finally {
+            setSyntheticDragActive(false);
         }
-
-        const moved = findNewSegments(before).find(atTarget);
-        if (!moved) return fail('копия не сдвинулась, AR не назначен');
-
-        const refresh = () => {
-            latestArrows = extractArrows(currentSvg);
-            activeArrowByPanel = null;
-            lastVerifiedRect = null;
-            hasLearnedOffset = false;
-            preHoverState = null;
-        };
-        refresh();
-        const newArrow = latestArrows.find((a) => sameSegment(a, moved, 1));
-        const origArrow = latestArrows.find((a) => sameSegment(a, arrow, 1));
-        if (!newArrow || !origArrow) return fail('копия не распознана');
-
-        // оригинал → копия, чтобы панель гарантированно переключилась на копию
-        await switchPanelToArrow(origArrow);
-        refresh();
-        const sw = await switchPanelToArrow(newArrow);
-        if (!sw.ok) return fail('нет переключения на копию, AR не назначен');
-        clickActionInPanel(panel, newArrow, 'AR', btnEl, sw.hoverSource);
     }
 
     async function executeQuickAction(arrowKey, actionKey, btnEl) {
