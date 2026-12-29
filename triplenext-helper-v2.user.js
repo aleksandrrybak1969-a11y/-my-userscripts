@@ -1,9 +1,10 @@
 // ==UserScript==
-// @name         Поворот на 180 
+// @name         Поворот 180
 // @namespace    https://tngadmin.triplenext.net/
-// @version      6.4.2
-// @description  Макрос + кнопка в правом верхнем углу модального окна
+// @version      7.1.0
+// @description  Макрос + кнопка справа от блока кнопок поворота
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
+// @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @grant        none
 // @run-at       document-start
 // @updateURL    https://raw.githubusercontent.com/aleksandrrybak1969-a11y/-my-userscripts/main/triplenext-helper-v2.user.js
@@ -117,7 +118,7 @@
         } catch (err) {
             console.error('[macro] ОШИБКА:', err);
         } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Поворот на 180'; }
+            if (btn) { btn.disabled = false; btn.textContent = 'Поворот 180'; }
             hideImgAreaSelect();
             setTimeout(hideImgAreaSelect, 300);
             setTimeout(hideImgAreaSelect, 1000);
@@ -125,94 +126,113 @@
         }
     }
 
-    // --- Поиск модального окна (контейнера редактора) ---
-    function findModalHost() {
-        const canvas = document.getElementById('canvas');
-        if (!canvas) return null;
+    // --- Кнопка справа от блока кнопок поворота ---
+    function addMacroButton() {
+        if (document.getElementById('tng-macro-btn')) return true;
 
-        // 1) Ищем ближайший предок с fixed/absolute позиционированием — обычно это модалка
-        let p = canvas.parentElement;
-        while (p && p !== document.body) {
-            const cs = getComputedStyle(p);
-            if (cs.position === 'fixed' || cs.position === 'absolute') {
-                return p;
-            }
-            p = p.parentElement;
-        }
-
-        // 2) Ищем по типовым селекторам модалок
-        const modalSelectors = [
-            '.modal.show', '.modal.in', '.modal-dialog', '.modal-content',
-            '.ui-dialog', '.dialog', '.ant-modal', '.MuiDialog-root',
-            '[role="dialog"]', '.fancybox-container'
-        ];
-        for (const sel of modalSelectors) {
-            const m = document.querySelector(sel);
-            if (m && m.offsetParent !== null) return m;
-        }
-
-        // 3) Fallback — родитель #canvas
-        return canvas.parentElement || document.body;
-    }
-
-    // --- Кнопка в правом верхнем углу модального окна ---
-    function addButton() {
-        if (document.getElementById('tng-macro-btn')) return;
-
-        const host = findModalHost();
-        if (!host) return;
-
-        if (getComputedStyle(host).position === 'static') {
-            host.style.position = 'relative';
-        }
-
-        let wrap = document.getElementById('tng-macro-wrap');
-        if (!wrap) {
-            wrap = document.createElement('div');
-            wrap.id = 'tng-macro-wrap';
-            wrap.style.cssText = `
-                position: absolute;
-                right: 8px;
-                top: 8px;
-                z-index: 1002;
-                pointer-events: none;
-            `;
-            host.appendChild(wrap);
-        }
+        const anchor = document.getElementById('tm-rotation-ring-group');
+        if (!anchor) return false;
 
         const btn = document.createElement('button');
         btn.id = 'tng-macro-btn';
         btn.type = 'button';
-        btn.textContent = 'Поворот на 180';
+        btn.textContent = 'Поворот 180';
         btn.style.cssText = `
-            padding: 3px 10px;
-            font-size: 12px;
-            line-height: 1.4;
+            position: absolute;
+            z-index: 11;
+            height: 22px;
+            padding: 0 8px;
+            font-size: 10px;
+            font-weight: bold;
+            font-family: Arial, sans-serif;
+            line-height: 22px;
             background: #2563eb;
             color: #fff;
-            border: none;
-            border-radius: 4px;
+            border: 2px solid #00B83F;
+            border-radius: 10px;
             cursor: pointer;
-            font-weight: 600;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+            box-shadow: none;
             user-select: none;
             pointer-events: auto;
+            white-space: nowrap;
+            box-sizing: border-box;
+            transition: filter 0.2s ease, transform 0.08s ease;
         `;
 
+        btn.addEventListener('mouseenter', () => {
+            btn.style.filter = 'brightness(1.15)';
+            btn.style.transform = 'translateY(-1px)';
+        });
+        btn.addEventListener('mouseleave', () => {
+            btn.style.filter = '';
+            btn.style.transform = '';
+        });
+        btn.addEventListener('mousedown', () => {
+            btn.style.filter = 'brightness(0.95)';
+            btn.style.transform = 'translateY(0)';
+        });
+        btn.addEventListener('mouseup', () => {
+            btn.style.filter = 'brightness(1.15)';
+            btn.style.transform = 'translateY(-1px)';
+        });
+
         btn.addEventListener('click', run);
-        wrap.appendChild(btn);
-        console.log('[macro] кнопка вставлена в правый верхний угол модального окна');
+        document.body.appendChild(btn);
+
+        function positionButton() {
+            const g = document.getElementById('tm-rotation-ring-group');
+            if (!g) return;
+
+            const gr = g.getBoundingClientRect();
+            const br = btn.getBoundingClientRect();
+
+            const left = gr.right + window.scrollX + 6;
+            const top = gr.top + window.scrollY + (gr.height - br.height) / 2;
+
+            btn.style.left = left + 'px';
+            btn.style.top = top + 'px';
+        }
+
+        function schedule() {
+            positionButton();
+            setTimeout(positionButton, 50);
+            setTimeout(positionButton, 200);
+            setTimeout(positionButton, 400);
+        }
+
+        const mo = new MutationObserver(() => {
+            schedule();
+        });
+        mo.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['style', 'class']
+        });
+
+        window.addEventListener('resize', schedule);
+        window.addEventListener('scroll', schedule, true);
+
+        schedule();
+        console.log('[macro] кнопка поставлена справа от блока кнопок поворота');
+        return true;
     }
 
-    const tryAdd = () => {
-        if (!document.getElementById('tng-macro-btn')) addButton();
-    };
+    function tryAdd() {
+        if (document.getElementById('tng-macro-btn')) return true;
+        return addMacroButton();
+    }
 
-    tryAdd();
-    document.addEventListener('DOMContentLoaded', tryAdd);
-    setTimeout(tryAdd, 500);
-    setTimeout(tryAdd, 1500);
-    setTimeout(tryAdd, 3000);
+    if (!tryAdd()) {
+        let tries = 0;
+        const timer = setInterval(() => {
+            tries++;
+            if (tryAdd() || tries > 60) clearInterval(timer);
+        }, 500);
 
-    setInterval(tryAdd, 2000);
+        const mo = new MutationObserver(() => {
+            if (tryAdd()) mo.disconnect();
+        });
+        mo.observe(document.body, { childList: true, subtree: true });
+    }
 })();
