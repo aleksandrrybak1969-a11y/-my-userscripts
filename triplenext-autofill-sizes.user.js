@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         автозаполнение размеров
 // @namespace    http://tampermonkey.net/
-// @version      3.95.0
+// @version      3.97.0
 // @description  Автозаполнение размеров, передача между вкладками, перестановка и деление на 10
 // @match        *://*/*
 // @grant        GM_setValue
@@ -89,7 +89,12 @@
         /(?<![\d.,])(?:\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?|[.,]\d+)(?![\d.,])/g;
 
     function parseNumber(value) {
-        const s = value.trim().replace(',', '.');
+        // Убираем запятые-разделители в конце/начале
+        // и заменяем десятичную запятую на точку
+        const s = value
+            .trim()
+            .replace(/^[.,]+|[.,]+$/g, '')
+            .replace(',', '.');
 
         let m = s.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
 
@@ -145,17 +150,59 @@
 
     // ============================================================
     // ПАРСИНГ ПАР «ДЮЙМЫ (ММ/СМ)»
-    // Пример: L 22.4'' (570mm) x W 10'' (250mm) x H 12.8'' (325mm)
+    // ============================================================
+    // Старый формат: L 22.4'' (570mm) x W 10'' (250mm) x H 12.8'' (325mm)
+    // Новый формат:  Width (cm): 12.3, Height (cm): 8, Depth (cm): 1
+    //
     // Возвращает массив { raw, value } — ровно как extractNumbers.
     // Единица выбирается по mode: 'in' -> дюймы, 'cm' -> мм/см.
-    // ============================================================
 
+    // Пары "дюймы (мм/см)" — старый формат: 22.4'' (570mm)
     const PAIR_RE =
         /([\d.,]+)\s*(?:''|"|in|″|”)?\s*[\(\[]\s*([\d.,]+)\s*(mm|cm)\s*[\)\]]/gi;
+
+    // Новый формат: "Width (cm): 12.3", "Depth (in): 8"
+    // ВАЖНО: число захватывается без запятой-разделителя в конце
+    const LABELED_RE =
+        /(?:width|height|depth|w|h|d)\s*[\(\[]\s*(mm|cm|in)\s*[\)\]]\s*:?\s*(\d+(?:[.,]\d+)?)/gi;
 
     function extractPairedNumbers(text, mode) {
         if (!text) return null;
 
+        // 1) Сначала пробуем формат "Width (cm): 12.3"
+        const labeled = [...text.matchAll(LABELED_RE)];
+
+        if (labeled.length >= 1 && labeled.length <= 3) {
+            const result = labeled.map(match => {
+                const unit = match[1].toLowerCase();
+                const raw = match[2].trim().replace(',', '.');
+
+                // Если запрошен in, а в метке cm/mm — переводим.
+                // Если запрошен cm, а в метке in — переводим.
+                let value = parseNumber(raw);
+
+                if (mode === 'in' && (unit === 'cm' || unit === 'mm')) {
+                    value = unit === 'cm' ? value / 2.54 : value / 25.4;
+                } else if (mode === 'cm' && unit === 'in') {
+                    value = value * 2.54;
+                }
+
+                return {
+                    raw: formatNumber(value),
+                    value
+                };
+            });
+
+            if (result.some(n =>
+                !Number.isFinite(n.value) || n.value < 0
+            )) {
+                return null;
+            }
+
+            return result;
+        }
+
+        // 2) Старый формат "22.4'' (570mm)"
         const matches = [...text.matchAll(PAIR_RE)];
 
         if (matches.length < 1 || matches.length > 3) {
@@ -362,11 +409,17 @@ function getRowInputs(mode) {
     let result = null;
 
     while ((node = walker.nextNode())) {
-        if (node.nodeValue.length > 100) continue;
+        if (node.nodeValue.length > 200) continue;
 
         const text = node.nodeValue.trim().toLowerCase();
 
-        if (text !== mode && text !== mode + '.') continue;
+        // Поддержка меток: "cm", "cm.", "(cm)", "width (cm):", "in", "(in)" и т.п.
+        const modeRe = new RegExp(
+            '(?:^|[\\s(\\[])' + mode + '\\.?(?:$|[\\s)\\]:])',
+            'i'
+        );
+
+        if (!modeRe.test(text)) continue;
 
         const el = node.parentElement;
 
