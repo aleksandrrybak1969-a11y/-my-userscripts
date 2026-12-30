@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         автозаполнение размеров
 // @namespace    http://tampermonkey.net/
-// @version      3.97.0
+// @version      3.95.1
 // @description  Автозаполнение размеров, передача между вкладками, перестановка и деление на 10
 // @match        *://*/*
 // @grant        GM_setValue
@@ -45,8 +45,6 @@
         '.window'
     ].join(',');
 
-    // Стиль кнопок — как у кнопок поворота колец и мини-панели
-    // (без свечения, только подпрыгивание)
     const styleEl = document.createElement('style');
     styleEl.textContent = `
         .tm-fill-btn {
@@ -89,8 +87,6 @@
         /(?<![\d.,])(?:\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?|[.,]\d+)(?![\d.,])/g;
 
     function parseNumber(value) {
-        // Убираем запятые-разделители в конце/начале
-        // и заменяем десятичную запятую на точку
         const s = value
             .trim()
             .replace(/^[.,]+|[.,]+$/g, '')
@@ -115,8 +111,6 @@
         return Number(s);
     }
 
-    // Округление half-up с защитой от float-погрешности.
-    // 4.25 / 10 = 0.425 (на деле 0.42499999999999999) -> должно стать 0.43
     function formatNumber(value) {
         const scaled = value * 100;
         const rounded = Math.round(
@@ -151,34 +145,24 @@
     // ============================================================
     // ПАРСИНГ ПАР «ДЮЙМЫ (ММ/СМ)»
     // ============================================================
-    // Старый формат: L 22.4'' (570mm) x W 10'' (250mm) x H 12.8'' (325mm)
-    // Новый формат:  Width (cm): 12.3, Height (cm): 8, Depth (cm): 1
-    //
-    // Возвращает массив { raw, value } — ровно как extractNumbers.
-    // Единица выбирается по mode: 'in' -> дюймы, 'cm' -> мм/см.
 
-    // Пары "дюймы (мм/см)" — старый формат: 22.4'' (570mm)
     const PAIR_RE =
         /([\d.,]+)\s*(?:''|"|in|″|”)?\s*[\(\[]\s*([\d.,]+)\s*(mm|cm)\s*[\)\]]/gi;
 
     // Новый формат: "Width (cm): 12.3", "Depth (in): 8"
-    // ВАЖНО: число захватывается без запятой-разделителя в конце
     const LABELED_RE =
         /(?:width|height|depth|w|h|d)\s*[\(\[]\s*(mm|cm|in)\s*[\)\]]\s*:?\s*(\d+(?:[.,]\d+)?)/gi;
 
     function extractPairedNumbers(text, mode) {
         if (!text) return null;
 
-        // 1) Сначала пробуем формат "Width (cm): 12.3"
+        // Новый формат: "Width (cm): 12.3, Height (cm): 8, Depth (cm): 1"
         const labeled = [...text.matchAll(LABELED_RE)];
 
         if (labeled.length >= 1 && labeled.length <= 3) {
             const result = labeled.map(match => {
                 const unit = match[1].toLowerCase();
                 const raw = match[2].trim().replace(',', '.');
-
-                // Если запрошен in, а в метке cm/mm — переводим.
-                // Если запрошен cm, а в метке in — переводим.
                 let value = parseNumber(raw);
 
                 if (mode === 'in' && (unit === 'cm' || unit === 'mm')) {
@@ -187,10 +171,7 @@
                     value = value * 2.54;
                 }
 
-                return {
-                    raw: formatNumber(value),
-                    value
-                };
+                return { raw: formatNumber(value), value };
             });
 
             if (result.some(n =>
@@ -202,7 +183,7 @@
             return result;
         }
 
-        // 2) Старый формат "22.4'' (570mm)"
+        // Старый формат: "22.4'' (570mm)"
         const matches = [...text.matchAll(PAIR_RE)];
 
         if (matches.length < 1 || matches.length > 3) {
@@ -212,7 +193,6 @@
         const result = matches.map(match => {
             const inchesRaw = match[1].trim();
             const metricRaw = match[2].trim();
-            const metricUnit = match[3].toLowerCase();
 
             if (mode === 'in') {
                 return {
@@ -221,8 +201,6 @@
                 };
             }
 
-            // mode === 'cm' — берём значение из скобок как есть
-            // (мм или см — так, как указано в исходной строке).
             return {
                 raw: metricRaw.replace(',', '.'),
                 value: parseNumber(metricRaw)
@@ -238,23 +216,19 @@
         return result;
     }
 
-    // Универсальный распознаватель: сначала пары, потом обычные числа.
-    // mode нужен для выбора единицы из пары «дюймы (мм/см)».
     function extractDimensions(text, mode) {
         if (!text) return null;
 
-        // Если передан mode — пробуем парный парсер.
         if (mode) {
             const paired = extractPairedNumbers(text, mode);
             if (paired) return paired;
         }
 
-        // Fallback: обычные 1–3 числа.
         return extractNumbers(text);
     }
 
 // ============================================================
-// КЛИЕНТСКИЕ САЙТЫ: ПЕРЕДАЧА В ADMIN
+// КЛИЕНТСКИЕ САЙТЫ
 // ============================================================
 
 if (!isAdminPage) {
@@ -367,7 +341,6 @@ let highlightedInputs = [];
 
 // ============================================================
 // ПОИСК ПОЛЕЙ
-// Порядок: Depth, Width, Height
 // ============================================================
 
 function collectInputs(labelEl) {
@@ -409,17 +382,11 @@ function getRowInputs(mode) {
     let result = null;
 
     while ((node = walker.nextNode())) {
-        if (node.nodeValue.length > 200) continue;
+        if (node.nodeValue.length > 100) continue;
 
         const text = node.nodeValue.trim().toLowerCase();
 
-        // Поддержка меток: "cm", "cm.", "(cm)", "width (cm):", "in", "(in)" и т.п.
-        const modeRe = new RegExp(
-            '(?:^|[\\s(\\[])' + mode + '\\.?(?:$|[\\s)\\]:])',
-            'i'
-        );
-
-        if (!modeRe.test(text)) continue;
+        if (text !== mode && text !== mode + '.') continue;
 
         const el = node.parentElement;
 
@@ -502,7 +469,6 @@ function setEasyUIValue(input, value) {
         bubbles: true
     }));
 
-    // Нули и пустые значения не подсвечиваем
     if (value.trim() === '' || Number(value) === 0) {
         clearTimeout(input._tmHighlightTimer);
         input._tmHighlightTimer = null;
@@ -552,7 +518,6 @@ function fillNumbers(numbers, clickedInput, mode, source) {
         (a, b) => a.value - b.value
     );
 
-    // Одно число: только выбранная ячейка
     if (sorted.length === 1) {
         if (!clickedInput) return false;
 
@@ -562,8 +527,6 @@ function fillNumbers(numbers, clickedInput, mode, source) {
         );
     }
 
-    // Два числа: Height и Width
-    // Depth остаётся без изменений
     if (sorted.length === 2) {
         setEasyUIValue(
             heightInput,
@@ -576,7 +539,6 @@ function fillNumbers(numbers, clickedInput, mode, source) {
         );
     }
 
-    // Три числа: Depth, Height и Width
     if (sorted.length === 3) {
         setEasyUIValue(
             depthInput,
@@ -611,7 +573,6 @@ function fillFromText(text, clickedInput, source) {
         return false;
     }
 
-    // Парсим с учётом выбранной единицы (in / cm).
     const numbers = extractDimensions(text, mode);
 
     if (!numbers) {
@@ -654,8 +615,6 @@ function captureInputSelection(event) {
     if (!extractDimensions(selected, 'in') &&
         !extractDimensions(selected, 'cm')) return;
 
-    // Защита: выделение всего содержимого поля — это клик по полю,
-    // а не внешнее выделение. Не запоминаем.
     if (selected === el.value.trim()) return;
 
     lastAdminSelection = selected;
@@ -667,7 +626,6 @@ function captureInputSelection(event) {
 // ============================================================
 
 function handleComboClick(event) {
-    // Только левая кнопка мыши
     if (event.button !== 0) return;
 
     const input = event.target;
@@ -681,8 +639,6 @@ function handleComboClick(event) {
 
     if (!lastAdminSelection) return;
 
-    // Защита: если сохранённое "выделение" — это значение самого поля
-    // (например, после swap), не вставляем его обратно.
     if (lastAdminSelection.trim() === input.value.trim()) {
         lastAdminSelection = '';
         return;
@@ -847,8 +803,6 @@ function swapDimensions(mode, first, second) {
     setEasyUIValue(a, b.value);
     setEasyUIValue(b, value);
 
-    // После swap сбрасываем сохранённое выделение,
-    // чтобы оно не вставилось при следующем клике
     lastAdminSelection = '';
 
     log('Перестановка выполнена:', mode, first, second);
@@ -1109,11 +1063,9 @@ function handleFieldContextMenu(event) {
 
     if (index < 0 || index > 2) return;
 
-    // Подавляем стандартное контекстное меню браузера
     event.preventDefault();
     event.stopPropagation();
 
-    // Правый клик — это НЕ выделение для вставки
     lastAdminSelection = '';
 
     showSwapMenu(input, mode, index);
@@ -1154,7 +1106,6 @@ function createButton(id, text, color, title, action) {
     `;
 
     if (action === 'divide') {
-        // Одинарный клик — разделить размеры на 10
         button.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
@@ -1309,7 +1260,6 @@ function init() {
 
     tryCreate();
 
-    // Следим за модальными окнами
     const observer = new MutationObserver(syncModalState);
 
     observer.observe(document.body, {
@@ -1321,42 +1271,36 @@ function init() {
 
     setInterval(syncModalState, 800);
 
-    // Обычная вставка
     document.addEventListener(
         'paste',
         handleClientPaste,
         true
     );
 
-    // Правый клик по ячейке = меню перестановки
     document.addEventListener(
         'contextmenu',
         handleFieldContextMenu,
         true
     );
 
-    // Клик по ячейке = вставка
     document.addEventListener(
         'mousedown',
         handleComboClick,
         true
     );
 
-    // Запоминание выделения мышкой
     document.addEventListener(
         'mouseup',
         captureAdminSelection,
         true
     );
 
-    // Запоминание выделения внутри input
     document.addEventListener(
         'select',
         captureInputSelection,
         true
     );
 
-    // F2 = скрыть или показать панель
     document.addEventListener('keydown', event => {
         if (event.key !== 'F2' || event.repeat) return;
 
@@ -1367,7 +1311,6 @@ function init() {
         applyVisibility();
     }, true);
 
-    // Подсветка при возвращении на вкладку
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible') return;
 
@@ -1381,7 +1324,6 @@ function init() {
         });
     });
 
-    // Получение чисел с клиентских вкладок
     if (typeof GM_addValueChangeListener === 'function') {
         GM_addValueChangeListener(
             STORAGE_KEY,
@@ -1393,10 +1335,6 @@ function init() {
         );
     }
 }
-
-// ============================================================
-// ЗАПУСК
-// ============================================================
 
 setTimeout(init, 2000);
 
