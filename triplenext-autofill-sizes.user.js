@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         автозаполнение размеров
 // @namespace    http://tampermonkey.net/
-// @version      4
+// @version      4.1
 // @description  Автозаполнение размеров, передача между вкладками, перестановка и деление на 10
 // @match        *://*/*
 // @grant        GM_setValue
@@ -1302,7 +1302,7 @@ function init() {
     );
 
     document.addEventListener('keydown', event => {
-        if (event.key !== 'F2' || event.repeat) return;
+        if ((event.key !== 'F1' && event.key !== 'F2') || event.repeat) return;
 
         event.preventDefault();
 
