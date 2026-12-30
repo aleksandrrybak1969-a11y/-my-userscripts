@@ -1,8 +1,9 @@
+
 // ==UserScript==
 // @name         айфоны Bonaventura
 // @namespace    http://tampermonkey.net/
-// @version      2.6.0
-// @description  Автозаполнение и визуальный контроль размеров iPhone (округление до 2 знаков)
+// @version      3
+// @description  Автозаполнение и визуальный контроль размеров iPhone
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @grant        none
@@ -15,48 +16,48 @@
     'use strict';
 
     // =====================================================================
-    // СПРАВОЧНИК: H / W / D в см
+    // СПРАВОЧНИК: H / W / D В СМ
     // =====================================================================
 
     const IPHONE_SIZES = {
-        'iphone 18 pro max':   { h: 16.34, w: 7.8,   d: 0.9    },
-        'iphone 18 pro':       { h: 15,    w: 7.19,  d: 0.875  },
-        'iphone 17 pro max':   { h: 16.34, w: 7.8,   d: 0.875  },
-        'iphone 17 pro':       { h: 15,    w: 7.19,  d: 0.875  },
-        'iphone 17 air':       { h: 15.62, w: 7.47,  d: 0.564  },
-        'iphone 17':           { h: 14.96, w: 7.15,  d: 0.795  },
-        'iphone 16 pro max':   { h: 16.3,  w: 7.76,  d: 0.825  },
-        'iphone 16 pro':       { h: 14.96, w: 7.15,  d: 0.825  },
-        'iphone 16 plus':      { h: 16.09, w: 7.78,  d: 0.78   },
-        'iphone 16e':          { h: 14.67, w: 7.15,  d: 0.78   },
-        'iphone 16':           { h: 14.76, w: 7.16,  d: 0.78   },
-        'iphone 15 pro max':   { h: 15.99, w: 7.67,  d: 0.825  },
-        'iphone 15 pro':       { h: 14.66, w: 7.06,  d: 0.825  },
-        'iphone 15 plus':      { h: 16.09, w: 7.78,  d: 0.78   },
-        'iphone 15':           { h: 14.76, w: 7.16,  d: 0.78   },
-        'iphone 14 pro max':   { h: 16.07, w: 7.76,  d: 0.785  },
-        'iphone 14 plus':      { h: 16.08, w: 7.81,  d: 0.78   },
-        'iphone 14 pro':       { h: 14.75, w: 7.15,  d: 0.785  },
-        'iphone 14':           { h: 14.67, w: 7.15,  d: 0.78   },
-        'iphone 13 pro max':   { h: 16.08, w: 7.81,  d: 0.765  },
-        'iphone 13 pro':       { h: 14.67, w: 7.15,  d: 0.765  },
-        'iphone 13':           { h: 14.67, w: 7.15,  d: 0.765  },
-        'iphone 13 mini':      { h: 13.15, w: 6.42,  d: 0.765  },
-        'iphone 12 pro max':   { h: 16.08, w: 7.81,  d: 0.74   },
-        'iphone 12 12 pro':    { h: 14.67, w: 7.15,  d: 0.74   },
-        'iphone 12 mini':      { h: 13.15, w: 6.42,  d: 0.74   },
-        'iphone 11 pro max':   { h: 15.8,  w: 7.78,  d: 0.81   },
-        'iphone 11 pro':       { h: 14.4,  w: 7.14,  d: 0.81   },
-        'iphone 11':           { h: 15.09, w: 7.57,  d: 0.83   },
-        'iphone x xs':         { h: 14.36, w: 7.09,  d: 0.77   },
-        'iphone se 8 7 6s 6':  { h: 13.84, w: 6.73,  d: 0.73   }
+        'iphone 18 pro max':   { h: 16.34, w: 7.8,   d: 0.9 },
+        'iphone 18 pro':       { h: 15,    w: 7.19,  d: 0.875 },
+        'iphone 17 pro max':   { h: 16.34, w: 7.8,   d: 0.875 },
+        'iphone 17 pro':       { h: 15,    w: 7.19,  d: 0.875 },
+        'iphone 17 air':       { h: 15.62, w: 7.47,  d: 0.564 },
+        'iphone 17':           { h: 14.96, w: 7.15,  d: 0.795 },
+        'iphone 16 pro max':   { h: 16.3,  w: 7.76,  d: 0.825 },
+        'iphone 16 pro':       { h: 14.96, w: 7.15,  d: 0.825 },
+        'iphone 16 plus':      { h: 16.09, w: 7.78,  d: 0.78 },
+        'iphone 16e':          { h: 14.67, w: 7.15,  d: 0.78 },
+        'iphone 16':           { h: 14.76, w: 7.16,  d: 0.78 },
+        'iphone 15 pro max':   { h: 15.99, w: 7.67,  d: 0.825 },
+        'iphone 15 pro':       { h: 14.66, w: 7.06,  d: 0.825 },
+        'iphone 15 plus':      { h: 16.09, w: 7.78,  d: 0.78 },
+        'iphone 15':           { h: 14.76, w: 7.16,  d: 0.78 },
+        'iphone 14 pro max':   { h: 16.07, w: 7.76,  d: 0.785 },
+        'iphone 14 plus':      { h: 16.08, w: 7.81,  d: 0.78 },
+        'iphone 14 pro':       { h: 14.75, w: 7.15,  d: 0.785 },
+        'iphone 14':           { h: 14.67, w: 7.15,  d: 0.78 },
+        'iphone 13 pro max':   { h: 16.08, w: 7.81,  d: 0.765 },
+        'iphone 13 pro':       { h: 14.67, w: 7.15,  d: 0.765 },
+        'iphone 13':           { h: 14.67, w: 7.15,  d: 0.765 },
+        'iphone 13 mini':      { h: 13.15, w: 6.42,  d: 0.765 },
+        'iphone 12 pro max':   { h: 16.08, w: 7.81,  d: 0.74 },
+        'iphone 12 12 pro':    { h: 14.67, w: 7.15,  d: 0.74 },
+        'iphone 12 mini':      { h: 13.15, w: 6.42,  d: 0.74 },
+        'iphone 11 pro max':   { h: 15.8,  w: 7.78,  d: 0.81 },
+        'iphone 11 pro':       { h: 14.4,  w: 7.14,  d: 0.81 },
+        'iphone 11':           { h: 15.09, w: 7.57,  d: 0.83 },
+        'iphone x xs':         { h: 14.36, w: 7.09,  d: 0.77 },
+        'iphone se 8 7 6s 6':  { h: 13.84, w: 6.73,  d: 0.73 }
     };
 
     // =====================================================================
     // НАСТРОЙКИ
     // =====================================================================
 
-    const GREEN_DURATION = 5000;
+    const GREEN_DURATION = 0;
     const CHECK_DELAY = 300;
     const VALUE_TOLERANCE = 0.0001;
 
@@ -118,12 +119,14 @@
         input.classList.remove('iphone-size-invalid');
         input.classList.add('iphone-size-valid');
 
-        const timer = setTimeout(() => {
-            input.classList.remove('iphone-size-valid');
-            greenTimers.delete(input);
-        }, GREEN_DURATION);
+        if (GREEN_DURATION > 0) {
+            const timer = setTimeout(() => {
+                input.classList.remove('iphone-size-valid');
+                greenTimers.delete(input);
+            }, GREEN_DURATION);
 
-        greenTimers.set(input, timer);
+            greenTimers.set(input, timer);
+        }
     }
 
     function showRed(input) {
@@ -167,8 +170,7 @@
     }
 
     // =====================================================================
-    // ПОИСК ТОЛЬКО ТРЁХ ПОЛЕЙ
-    // DEPTH / WIDTH / HEIGHT
+    // ПОИСК ТОЛЬКО ТРЁХ ПОЛЕЙ DEPTH / WIDTH / HEIGHT
     // =====================================================================
 
     function collectInputs(labelEl) {
@@ -388,19 +390,8 @@
                 return;
             }
 
-            const wasRed = input.classList.contains(
-                'iphone-size-invalid'
-            );
-
             input.classList.remove('iphone-size-invalid');
-
-            if (
-                greenAll ||
-                wasRed ||
-                input === changedInput
-            ) {
-                showGreen(input);
-            }
+            showGreen(input);
         });
 
         return !hasErrors;
@@ -463,14 +454,10 @@
             replaceAllSizes(inputs, size);
         }
 
-        const greenAll =
-            mode === 'fill-zero' ||
-            mode === 'replace-all';
-
         const correct = validateSizes(
             inputs,
             size,
-            greenAll,
+            false,
             changedInput
         );
 
@@ -521,6 +508,46 @@
 
         clearTimeout(inputTimer);
         processSizes('check', input);
+
+    }, true);
+
+    // =====================================================================
+    // СНЯТИЕ ВСЕЙ ПОДСВЕТКИ ОДНИМ КЛИКОМ
+    // =====================================================================
+
+    document.addEventListener('click', event => {
+        const input = event.target;
+
+        if (!(input instanceof HTMLInputElement)) return;
+        if (!input.matches('input.combo-text')) return;
+        if (!isManagedInput(input)) return;
+
+        const data = getCurrentData();
+
+        if (!data) return;
+
+        // Убираем подсветку сразу со всех трёх полей
+        data.inputs.forEach(field => {
+            clearHighlight(field);
+        });
+
+    }, true);
+
+    document.addEventListener('focusin', event => {
+        const input = event.target;
+
+        if (!(input instanceof HTMLInputElement)) return;
+        if (!input.matches('input.combo-text')) return;
+        if (!isManagedInput(input)) return;
+
+        const data = getCurrentData();
+
+        if (!data) return;
+
+        // Убираем подсветку сразу со всех трёх полей
+        data.inputs.forEach(field => {
+            clearHighlight(field);
+        });
 
     }, true);
 
@@ -647,7 +674,7 @@
     initialize();
 
     console.log(
-        '📱 iPhone Size Control v2.6.0 запущен.'
+        '📱 iPhone Size Control v2.7.1 запущен.'
     );
 
 })();
