@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         айфоны Bonaventura
 // @namespace    http://tampermonkey.net/
-// @version      3
+// @version      4
 // @description  Автозаполнение и визуальный контроль размеров iPhone
 // @match        https://tngadmin.triplenext.net/Admin/CompareBag/EditBag/*
 // @match        https://yruleradmin.triplenext.net/Admin/CompareBag/EditBag/*
