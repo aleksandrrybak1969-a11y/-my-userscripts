@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.9.25
-// @description  Быстрые мини-панели у стрелок (появляются при наведении; горизонтальные — чуть выше середины квадратика, вертикальные — правее середины, без 0→AR; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным; hover-подсветка и увеличение кнопок с пружинкой)
+// @version      1.9.29
+// @description  Быстрые мини-панели у стрелок (появляются при наведении; горизонтальные — чуть выше середины квадратика, вертикальные — правее середины, без AR↓; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным; hover-подсветка и увеличение кнопок с пружинкой; W↓ — дубль горизонтальной стрелки ниже кольца на 5 мм: копия становится Width, оригинал — Size; AR↓ — дубль горизонтальной стрелки на 3 мм ниже: копия становится AR, оригинал — Size)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
 // @grant        none
@@ -26,6 +26,8 @@
     const PREHOVER_DEBOUNCE_MS = 45;
     const BAR_HIDE_DELAY_MS = 120;
     const AR_SHIFT_PX = 3 * 96 / 25.4; // 3 мм на экране
+    // === W↓ ===
+    const W_SHIFT_BELOW_IMAGE_PX = 5 * 96 / 25.4; // 5 мм ниже изображения кольца
 
     const RENAME_KEYS = new Set(['W', 'H', 'D', 'FS', 'CS', 'P', 'AR']);
     const BAR_ISOLATED_EVENTS = [
@@ -100,9 +102,13 @@
         { key: 'D',    label: 'D',    title: 'Depth',                                  cls: '' },
         { key: 'W',    label: 'W',    title: 'Width',                                  cls: '' },
         { key: 'H',    label: 'H',    title: 'Height',                                 cls: '' },
-        { key: 'D2AR', label: '0→AR', title: 'Дубль на 3 мм ниже и в AR',              cls: 'tm-qb-dup' },
-        { key: 'DUP',  label: 'Dup',  title: 'Duplicate line',                         cls: 'tm-qb-dup' },
+        // === AR↓ (было 0→AR) ===
+        { key: 'D2AR', label: 'AR↓',  title: 'Дубль на 3 мм ниже в AR; оригинал становится Size (S)', cls: 'tm-qb-dup' },
+        // === W↓ ===
+        { key: 'D2W',  label: 'W↓',   title: 'Дубль ниже кольца (5 мм) в Width; оригинал становится Size (S)', cls: 'tm-qb-dup' },
+        // === S и Dup поменяны местами (S перед Dup) ===
         { key: 'CS',   label: 'S',    title: 'Custom Size',                            cls: 'tm-qb-cs' },
+        { key: 'DUP',  label: 'Dup',  title: 'Duplicate line',                         cls: 'tm-qb-dup' },
         { key: 'FS',   label: 'F',    title: 'Fixed Size',                             cls: 'tm-qb-fs' },
         { key: 'AR',   label: 'A',    title: 'AR Position',                            cls: '' },
         { key: 'SM',   label: 'M',    title: 'Is scaling measure (автоперенос галочки)', cls: 'tm-qb-sm' },
@@ -933,6 +939,27 @@
         } catch (_) {}
         const r = svg.getBoundingClientRect();
         return { x: r.left + x, y: r.top + y };
+    }
+
+    // === W↓ ===
+    // Нижняя граница самого крупного <image> внутри SVG — в экранных координатах.
+    function getRingImageBottomScreen() {
+        if (!currentSvg || !currentSvg.isConnected) return null;
+        const images = currentSvg.querySelectorAll('image');
+        if (!images.length) return null;
+
+        let best = null;
+        let bestArea = 0;
+        for (const img of images) {
+            const r = img.getBoundingClientRect();
+            const area = r.width * r.height;
+            if (area > bestArea) {
+                bestArea = area;
+                best = r;
+            }
+        }
+        if (!best || best.width < 10 || best.height < 10) return null;
+        return { bottom: best.bottom, top: best.top, left: best.left, right: best.right };
     }
 
     function getArrowScreenPoint(arrow) {
@@ -1928,7 +1955,7 @@
         setTimeout(scheduleSync, 180);
     }
 
-    // === 0→AR ===
+    // === 0→AR (теперь AR↓) ===
 
     function getSegments() {
         const list = [];
@@ -2044,12 +2071,17 @@
         await sleep(60);
     }
 
+    // === AR↓ ===
+    // Дублирует горизонтальную стрелку: копия уезжает на 3 мм ниже и становится AR,
+    // оригинал на месте становится S. Один клик — две стрелки.
     async function handleDuplicateToAr(arrow, btnEl) {
         const fail = (msg) => {
-            console.warn(`[QuickBar 0→AR] ${msg}`);
+            console.warn(`[QuickBar AR↓] ${msg}`);
             flashBtn(btnEl, 'tm-qb-err', 900);
             scheduleSync();
         };
+
+        if (!arrow.isHorizontal) return fail('стрелка не горизонтальная');
 
         installDragShield();
         setSyntheticDragActive(true);
@@ -2121,13 +2153,136 @@
             refresh();
             const newArrow = latestArrows.find((a) => sameSegment(a, moved, 1));
             const origArrow = latestArrows.find((a) => sameSegment(a, arrow, 1));
-            if (!newArrow || !origArrow) return fail('копия не распознана');
+            if (!newArrow) return fail('копия не распознана');
+            if (!origArrow) return fail('оригинал не распознан');
 
-            await switchPanelToArrow(origArrow);
-            refresh();
-            const sw = await switchPanelToArrow(newArrow);
+            // 1) Копия → AR
+            let sw = await switchPanelToArrow(newArrow);
             if (!sw.ok) return fail('нет переключения на копию, AR не назначен');
             clickActionInPanel(panel, newArrow, 'AR', btnEl, sw.hoverSource);
+            await sleep(60); // дать сайту перестроить панель после переименования
+
+            // 2) Оригинал → S (если ещё не S)
+            refresh();
+            const origAfter = latestArrows.find((a) => sameSegment(a, arrow, 1));
+            if (origAfter && origAfter.typeKey !== 'CS') {
+                sw = await switchPanelToArrow(origAfter);
+                if (sw.ok) {
+                    clickActionInPanel(panel, origAfter, 'CS', btnEl, sw.hoverSource);
+                } else {
+                    console.warn('[QuickBar AR↓] не удалось переключиться на оригинал для S');
+                }
+            }
+        } finally {
+            setSyntheticDragActive(false);
+        }
+    }
+
+    // === W↓ ===
+    // Дублирует горизонтальную стрелку: копия становится W и уезжает под кольцо (5 мм),
+    // оригинал на месте становится S. Один клик — две стрелки.
+    async function handleDuplicateToW(arrow, btnEl) {
+        const fail = (msg) => {
+            console.warn(`[QuickBar W↓] ${msg}`);
+            flashBtn(btnEl, 'tm-qb-err', 900);
+            scheduleSync();
+        };
+
+        if (!arrow.isHorizontal) return fail('стрелка не горизонтальная');
+
+        installDragShield();
+        setSyntheticDragActive(true);
+
+        const origPt = getArrowScreenPoint(arrow);
+        lastSyntheticX = origPt.x;
+        lastSyntheticY = origPt.y;
+
+        try {
+            const panel = getPanel();
+            if (!(await switchPanelToArrow(arrow)).ok) return fail('нет переключения на оригинал');
+            const dupBtn = findPanelButton(panel, 'DUP');
+            if (!dupBtn) return fail('нет кнопки Duplicate');
+
+            const before = getSegments();
+            clearCurrentHover(null);
+            safeClickTarget(panel, dupBtn);
+
+            // ждём появления копии
+            for (let i = 0; i < 50 && !findNewSegments(before).length; i++) await sleep(15);
+            await sleep(40);
+            if (!findNewSegments(before).length) return fail('копия не появилась');
+
+            const mid = (s) => svgToScreen(currentSvg, (s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2);
+            const orig = mid(arrow);
+
+            // Целевая Y: нижняя граница изображения кольца + 5 мм.
+            const imgBottom = getRingImageBottomScreen();
+            const targetY = imgBottom
+                ? imgBottom.bottom + W_SHIFT_BELOW_IMAGE_PX
+                : orig.y + W_SHIFT_BELOW_IMAGE_PX;
+
+            const target = { x: orig.x, y: targetY };
+            const atTarget = (s) => Math.hypot(mid(s).x - target.x, mid(s).y - target.y) <= 3;
+
+            lastSyntheticX = target.x;
+            lastSyntheticY = target.y;
+
+            for (const useHitbox of [true, false]) {
+                const copy = findNewSegments(before).pop();
+                if (!copy) return fail('копия не найдена');
+                if (atTarget(copy)) break;
+                const next = copy.path.nextElementSibling;
+                const isHit = next && next.tagName.toLowerCase() === 'path' && next.getAttribute('opacity') === '0';
+                if (useHitbox && !isHit) continue;
+                const from = mid(copy);
+                await dragElement(useHitbox ? next : copy.path, from, target.x - from.x, target.y - from.y);
+
+                for (let i = 0; i < 20; i++) {
+                    const c = findNewSegments(before).pop();
+                    if (c && atTarget(c)) break;
+                    await sleep(15);
+                }
+            }
+
+            let moved = findNewSegments(before).find(atTarget);
+            for (let i = 0; i < 10 && !moved; i++) {
+                await sleep(15);
+                moved = findNewSegments(before).find(atTarget);
+            }
+            if (!moved) return fail('копия не сдвинулась, W не назначен');
+
+            await sleep(40);
+
+            const refresh = () => {
+                latestArrows = extractArrows(currentSvg);
+                activeArrowByPanel = null;
+                lastVerifiedRect = null;
+                hasLearnedOffset = false;
+                preHoverState = null;
+            };
+            refresh();
+            const newArrow = latestArrows.find((a) => sameSegment(a, moved, 1));
+            const origArrow = latestArrows.find((a) => sameSegment(a, arrow, 1));
+            if (!newArrow) return fail('копия не распознана');
+            if (!origArrow) return fail('оригинал не распознан');
+
+            // 1) Копия → W
+            let sw = await switchPanelToArrow(newArrow);
+            if (!sw.ok) return fail('нет переключения на копию, W не назначен');
+            clickActionInPanel(panel, newArrow, 'W', btnEl, sw.hoverSource);
+            await sleep(60); // дать сайту перестроить панель после переименования
+
+            // 2) Оригинал → S (если ещё не S)
+            refresh();
+            const origAfter = latestArrows.find((a) => sameSegment(a, arrow, 1));
+            if (origAfter && origAfter.typeKey !== 'CS') {
+                sw = await switchPanelToArrow(origAfter);
+                if (sw.ok) {
+                    clickActionInPanel(panel, origAfter, 'CS', btnEl, sw.hoverSource);
+                } else {
+                    console.warn('[QuickBar W↓] не удалось переключиться на оригинал для S');
+                }
+            }
         } finally {
             setSyntheticDragActive(false);
         }
@@ -2169,6 +2324,12 @@
 
             if (actionKey === 'D2AR') {
                 await handleDuplicateToAr(arrow, btnEl);
+                return;
+            }
+
+            // === W↓ ===
+            if (actionKey === 'D2W') {
+                await handleDuplicateToW(arrow, btnEl);
                 return;
             }
 
@@ -2314,9 +2475,14 @@
             buttons.CS.classList.remove('tm-qb-dim');
             buttons.CS.title = csHidden ? 'Custom Size (скрыта для этой стрелки)' : 'Custom Size';
 
-            // Для вертикальных стрелок скрываем кнопку 0→AR (D2AR)
+            // Для вертикальных стрелок скрываем кнопку AR↓ (D2AR)
             if (buttons.D2AR) {
                 buttons.D2AR.style.display = arrow.isHorizontal ? '' : 'none';
+            }
+            // === W↓ ===
+            // W↓ — только для горизонтальных (дубль ниже кольца)
+            if (buttons.D2W) {
+                buttons.D2W.style.display = arrow.isHorizontal ? '' : 'none';
             }
 
             let box;
