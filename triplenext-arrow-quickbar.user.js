@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Отдельные панели для стрелок
 // @namespace    https://tngadmin.triplenext.net/
-// @version      1.9.24
+// @version      1.9.25
 // @description  Быстрые мини-панели у стрелок (появляются при наведении; горизонтальные — чуть выше середины квадратика, вертикальные — правее середины, без 0→AR; панель управления перетаскивается и скрывается/показывается по кнопке F4; CS→S, SM красным; hover-подсветка и увеличение кнопок с пружинкой)
 // @match        https://*.triplenext.net/*
 // @run-at       document-idle
@@ -97,18 +97,18 @@
     let lastSyntheticY = 0;
 
     const BUTTON_DEFS = [
-        { key: 'D',   label: 'D',   title: 'Depth',                                  cls: '' },
-        { key: 'W',   label: 'W',   title: 'Width',                                  cls: '' },
-        { key: 'H',   label: 'H',   title: 'Height',                                 cls: '' },
-        { key: 'DUP', label: 'Dup', title: 'Duplicate line',                         cls: 'tm-qb-dup' },
-        { key: 'D2AR', label: '0→AR', title: 'Дубль на 3 мм ниже и в AR',            cls: 'tm-qb-dup' },
-        { key: 'CS',  label: 'S',   title: 'Custom Size',                            cls: 'tm-qb-cs' },
-        { key: 'FS',  label: 'F',   title: 'Fixed Size',                             cls: 'tm-qb-fs' },
-        { key: 'AR',  label: 'A',   title: 'AR Position',                            cls: '' },
-        { key: 'SM',  label: 'M',   title: 'Is scaling measure (автоперенос галочки)', cls: 'tm-qb-sm' },
-        { key: 'P',   label: 'P',   title: 'Position',                               cls: '' },
-        { key: 'SL',  label: 'SL',  title: 'Scale line',                             cls: '' },
-        { key: 'RM',  label: '✕',   title: 'Remove',                                 cls: 'tm-qb-danger' },
+        { key: 'D',    label: 'D',    title: 'Depth',                                  cls: '' },
+        { key: 'W',    label: 'W',    title: 'Width',                                  cls: '' },
+        { key: 'H',    label: 'H',    title: 'Height',                                 cls: '' },
+        { key: 'D2AR', label: '0→AR', title: 'Дубль на 3 мм ниже и в AR',              cls: 'tm-qb-dup' },
+        { key: 'DUP',  label: 'Dup',  title: 'Duplicate line',                         cls: 'tm-qb-dup' },
+        { key: 'CS',   label: 'S',    title: 'Custom Size',                            cls: 'tm-qb-cs' },
+        { key: 'FS',   label: 'F',    title: 'Fixed Size',                             cls: 'tm-qb-fs' },
+        { key: 'AR',   label: 'A',    title: 'AR Position',                            cls: '' },
+        { key: 'SM',   label: 'M',    title: 'Is scaling measure (автоперенос галочки)', cls: 'tm-qb-sm' },
+        { key: 'P',    label: 'P',    title: 'Position',                               cls: '' },
+        { key: 'SL',   label: 'SL',   title: 'Scale line',                             cls: '' },
+        { key: 'RM',   label: '✕',    title: 'Remove',                                 cls: 'tm-qb-danger' },
     ];
 
     const BRUSH_ACTIVE_RE = /(paint|brush|eraser|palette|pencil|bucket|flood[-_\s]?fill|feather|hardness|retouch|eyedropper|freehand|color[-_\s]?picker|draw[-_\s]?(mode|tool|btn|mask)|mask[-_\s]?(brush|paint|eraser|tool|btn|draw)|paint[-_\s]?mask|edit[-_\s]?mask|закрас|кист|ластик)/i;
@@ -245,9 +245,11 @@
                 border-color: rgb(134, 239, 172);
                 color: #ffffff;
             }
-            /* F — оранжевый шрифт */
+            /* F — оранжевый фон, белый шрифт */
             .tm-qb-btn.tm-qb-fs {
-                color: #fb923c !important;
+                background: rgb(234, 88, 12);
+                border-color: rgb(253, 186, 116);
+                color: #ffffff !important;
             }
             /* M (SM) — красный шрифт всегда, фон чёрный */
             .tm-qb-btn.tm-qb-sm {
